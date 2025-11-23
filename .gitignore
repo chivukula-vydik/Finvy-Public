@@ -1,0 +1,51 @@
+# Dependencies and builds
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Secrets: never commit real environment files
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local data: user databases, vector store, generated files
+*.db
+*.sqlite
+*.sqlite3
+backend/qdrant_storage/
+backend/data_*.csv
+backend/static_ui/
+
+# ML artifacts that are too large for git (see docs/ML_PIPELINE.md)
+backend/FINVY MODEL 2.0 - Copy/data/
+backend/FINVY MODEL 2.0 - Copy/models/fold_*.pt
+backend/FINVY MODEL 2.0 - Copy/training.log
+data/rlhf_buffer.*
+
+# Tooling
+.deepeval/
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+dump.rdb
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.sw?
