@@ -1,0 +1,20 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+fastapi
+uvicorn
+pydantic
+sqlalchemy
+requests
+httpx
+python-dotenv
+yfinance
+torch
+transformers
+beautifulsoup4
+pandas
+numpy
+langchain>=0.2.11,<0.3
+langchain-google-genai>=1.0.0,<3
+langchain-qdrant>=0.1.0,<2
+langchain-community>=0.2.10,<0.3
+rank-bm25
+google-genai>=1.0.0,<3
