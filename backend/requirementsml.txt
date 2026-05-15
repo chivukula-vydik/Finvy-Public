@@ -1,0 +1,19 @@
+# Finvy ML stack — pip install -r requirements_ml.txt
+
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# Core ML
+torch>=2.1.0
+transformers>=4.38.0
+numpy>=1.26.0
+pandas>=2.1.0
+scikit-learn>=1.4.0
+
+# Data
+yfinance>=0.2.37
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+
+# Server
+flask>=3.0.0
+flask-cors>=4.0.0
