@@ -1,0 +1,26 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as Frontend
+    participant API as FastAPI
+    participant G as Google
+
+    U->>FE: Continue with Google
+    FE->>API: GET /api/auth/google/login (full-page navigation)
+    API->>API: state = nonce.timestamp.HMAC-SHA256(STATE_SECRET)
+    API-->>U: 302 to accounts.google.com (scope: openid email profile)
+    U->>G: choose account, consent
+    G-->>API: GET /api/auth/google/callback?code&state
+    API->>API: verify HMAC and age <= 10 min
+    API->>G: exchange code for tokens (client secret)
+    API->>G: GET userinfo (sub, email, name, picture)
+    alt google_id known
+        API->>API: use that user
+    else email exists
+        API->>API: link google_id, auth_provider = google
+    else new
+        API->>API: create user + profile
+    end
+    API->>API: create session
+    API-->>U: 302 to FRONTEND_URL/?token=...&email=...&is_new_user=...
+    FE->>FE: read query, clear URL, store token<br/>new users continue to the profile step

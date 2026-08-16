@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant SPA as AgentChatPanel
+    participant API as FastAPI
+    participant AG as agent.py
+    participant GEM as Gemini 2.5 Flash
+    participant RAG as chat_engine.py
+    participant DB as SQLite
+    participant YF as Yahoo Finance
+
+    U->>SPA: "buy 5 shares"
+    SPA->>API: POST /api/agent/chat/TCS.NS {query, history, email}
+    API->>API: get_current_user, body.email must match (else 403)
+    API->>AG: agent_chat(ticker, email, query, history)
+    AG->>GEM: intent prompt -> JSON {action, qty, price, reasoning}
+    GEM-->>AG: {"action": "buy", "qty": 5, "price": 0}
+
+    alt action is info or set_factors
+        AG->>RAG: chat(ticker, query, history)
+        RAG-->>AG: answer + sources
+    else action is list_orders
+        AG->>DB: active orders for this ticker
+    else action is buy or sell
+        AG->>YF: live price
+        AG->>DB: wallet / holding check, update stocks and wallet,<br/>log market_buy or market_sell (created_via = chat)
+    else action is stop_loss, target_sell or limit_buy
+        AG->>DB: INSERT conditional_orders (status = active, created_via = chat)
+    end
+    AG-->>API: {answer, sources, tools_used, order_created}
+    API-->>SPA: JSON
+    SPA->>SPA: render markdown, refresh orders if order_created

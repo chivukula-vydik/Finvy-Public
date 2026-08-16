@@ -1,0 +1,4 @@
+flowchart LR
+    A["ingest_ticker(ticker)"] --> B["chunk_articles(articles, ticker, risk)"]
+    B --> C["upsert_documents(docs, ticker)"]
+    C --> D["cache_bm25(ticker, docs)"]

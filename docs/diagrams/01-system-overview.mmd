@@ -1,0 +1,36 @@
+flowchart LR
+    U([Browser / PWA])
+
+    subgraph host["Docker host"]
+        direction LR
+        subgraph fe["frontend : 80 (published)"]
+            NG[nginx<br/>static React build]
+        end
+        subgraph be["backend : 8000 (internal)"]
+            API[FastAPI<br/>main.py]
+            BOT[[Order bot thread<br/>every 120 s]]
+            DB[(SQLite<br/>finvy.db volume)]
+        end
+        subgraph ai["ai-engine : 5000 (internal)"]
+            FL[Flask<br/>ai_engine.py]
+            FB[FinBERT]
+            LSTM[FinvyModel<br/>LSTM + Transformer]
+        end
+        subgraph qd["qdrant : 6333 (internal)"]
+            Q[(Qdrant<br/>qdrant-data volume)]
+        end
+    end
+
+    EXT{{External APIs<br/>Yahoo Finance, Gemini,<br/>NewsAPI, Google OAuth,<br/>SMTP, Fast2SMS}}
+
+    U -- "HTTP :80" --> NG
+    NG -- "/ (SPA files)" --> U
+    NG -- "/api/*" --> API
+    API --- DB
+    BOT --- DB
+    API -- "/api/analyze, /api/market-status,<br/>/api/rlhf-internal" --> FL
+    FL --- FB
+    FL --- LSTM
+    API -- "RAG upsert / search" --> Q
+    API --> EXT
+    FL --> EXT

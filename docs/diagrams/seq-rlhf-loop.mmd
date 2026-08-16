@@ -1,0 +1,20 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant API as FastAPI /api/rlhf
+    participant ENG as ai_engine /api/rlhf-internal
+    participant INF as FinvyInference
+    participant RL as RLHFFineTuner
+
+    U->>API: {ticker, prediction, user_feedback, error_pct}
+    API->>API: base = TOO_HIGH: -1, CORRECT: +1, TOO_LOW: -0.5<br/>reward = base x max(0.05, 1 - error_pct / 100)
+    API->>ENG: {ticker, prediction, weighted_reward, comment}
+    ENG->>INF: record_feedback(ticker, predicted_return, reward)
+    INF->>RL: collect_feedback(x_seq, x_tab of last predict())
+    RL->>RL: append, persist to data/rlhf_buffer.jsonl + .pt
+    alt buffer >= 16 samples
+        ENG--)INF: background thread: run_rlhf_update(16)
+        INF->>RL: finetune(): freeze LSTM + Transformer,<br/>loss = -mean(reward x q50), one AdamW step (lr 1e-4)
+        RL->>RL: clear buffer
+        INF->>INF: save checkpoint to finvy_final.pt
+    end

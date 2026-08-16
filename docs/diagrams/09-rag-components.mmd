@@ -1,0 +1,18 @@
+flowchart LR
+    subgraph ingest["Ingestion (background task)"]
+        SC["article_scraper.py<br/>ingest_ticker()"] --> CH["chunker.py<br/>chunk_articles()"]
+        CH --> UP["qdrant_store.py<br/>upsert_documents()"]
+        CH --> BM["retriever.py<br/>cache_bm25()"]
+    end
+    subgraph query["Query time"]
+        AG["agent.py<br/>agent_chat()"] -->|info, set_factors| CE["chat_engine.py<br/>chat()"]
+        AG -->|trade intents| DB[(SQLite)]
+        CE --> RT["retriever.py<br/>retrieve()"]
+        RT --> QD[(Qdrant)]
+        RT --> BMC[(BM25 cache)]
+        CE --> LLM["Gemini 2.0 Flash"]
+    end
+    EMB["embedder.py<br/>gemini-embedding-001"] --- UP
+    EMB --- RT
+    UP --> QD
+    BM --> BMC

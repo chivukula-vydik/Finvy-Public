@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant SPA as React SPA
+    participant NG as nginx
+    participant API as FastAPI
+    participant DB as SQLite
+    participant YF as Yahoo Finance
+
+    U->>SPA: Set stop-loss at 2,200 for 10 shares
+    SPA->>NG: POST /api/orders/{email}/create<br/>Authorization: Bearer token
+    NG->>API: proxy
+    API->>DB: require_owner: hash token, look up session, compare email
+    alt token missing or user mismatch
+        API-->>SPA: 401 / 403
+    end
+    API->>API: validate order_type and qty, normalise ticker (.NS)
+    API->>YF: live price (returned for display)
+    API->>DB: stop_loss / target_sell: check holding qty
+    API->>DB: INSERT conditional_orders (status=active)
+    opt paired_order given (OCO bracket)
+        API->>DB: INSERT sibling order, link paired_id both ways
+    end
+    API-->>SPA: {status: created, order_id, current_price}
+    SPA->>SPA: Refresh ActiveOrdersBar

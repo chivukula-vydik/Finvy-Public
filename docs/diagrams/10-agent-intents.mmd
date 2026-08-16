@@ -1,0 +1,10 @@
+flowchart TD
+    Q["user message"] --> G["Gemini 2.5 Flash<br/>intent JSON"]
+    G --> A{action}
+    A -->|info| R["RAG chat answer + sources"]
+    A -->|set_factors| R
+    A -->|list_orders| L["read active orders for this ticker"]
+    A -->|buy| B["live price -> wallet check -> add or average holding<br/>-> debit wallet -> log market_buy"]
+    A -->|sell| S["live price -> holding check -> reduce or delete holding<br/>-> credit wallet -> log market_sell with P&L"]
+    A -->|stop_loss<br/>target_sell<br/>limit_buy| O["insert active conditional order<br/>(price defaults to live, qty defaults to holding or 1)"]
+    A -->|unknown| U["help message"]

@@ -1,0 +1,54 @@
+flowchart TB
+    subgraph client["Client"]
+        SPA["React 19 SPA (PWA)<br/>App.tsx, OnboardingFlow.tsx,<br/>Profilemodal.tsx, Marketoverview.tsx"]
+    end
+
+    subgraph edge["frontend container (port 80, published)"]
+        NGINX["nginx<br/>/ -> static files, SPA fallback<br/>/api/ -> backend:8000"]
+    end
+
+    subgraph api["backend container (port 8000, internal)"]
+        FAPI["FastAPI app (main.py)"]
+        AUTH["Auth and sessions"]
+        PORT["Portfolio, orders,<br/>wallet, watchlist"]
+        RAGR["RAG and agent routes"]
+        BOT["Order bot<br/>(daemon thread, 120 s)"]
+        SQL[("SQLite<br/>/app/data/finvy.db")]
+        INS["Insider-news model<br/>(FinvyModel in-process)"]
+    end
+
+    subgraph eng["ai-engine container (port 5000, internal)"]
+        FLASK["Flask app (ai_engine.py)"]
+        FINBERT["FinBERT<br/>ProsusAI/finbert"]
+        INF["FinvyInference<br/>finvy_final.pt"]
+    end
+
+    subgraph vec["qdrant container (port 6333, internal)"]
+        QD[("Qdrant collections<br/>{ticker}_{YYYY_MM_DD}")]
+    end
+
+    subgraph ext["External services"]
+        YF["Yahoo Finance (yfinance)"]
+        GEM["Google Gemini<br/>chat, embeddings, intent"]
+        NAPI["NewsAPI"]
+        WEB["Moneycontrol, ET,<br/>NSE, RBI pages"]
+        GOOG["Google OAuth"]
+        MAIL["SMTP / Fast2SMS"]
+    end
+
+    SPA <--> NGINX
+    NGINX --> FAPI
+    FAPI --- AUTH & PORT & RAGR
+    AUTH --- SQL
+    PORT --- SQL
+    BOT --- SQL
+    FAPI -- HTTP --> FLASK
+    FLASK --- FINBERT & INF
+    RAGR -- "upsert / search" --> QD
+    RAGR --> GEM
+    PORT --> YF
+    BOT --> YF
+    FLASK --> YF & NAPI & WEB
+    RAGR --> NAPI & WEB
+    INS --> GEM
+    AUTH --> GOOG & MAIL

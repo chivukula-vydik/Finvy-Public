@@ -1,0 +1,30 @@
+flowchart LR
+    REQ["HTTP /api/*<br/>(from nginx)"] --> GUARD["Auth dependencies<br/>get_current_user: Bearer token -> session<br/>require_owner: token user == {email}"]
+    GUARD --> routes
+
+    subgraph routes["Route groups (main.py)"]
+        direction TB
+        R1["Auth and account<br/>login, OTP, Google, sessions, profile, settings"]
+        R2["Portfolio<br/>add, buy-more, sell, analyze, insider-prediction"]
+        R3["Orders<br/>create, list, cancel (OCO)"]
+        R4["Trading config and wallet<br/>setup, factors, weekly review"]
+        R5["Watchlist<br/>list, add, remove, analyze"]
+        R6["Market<br/>status, overview, pressure"]
+        R7["RAG and agent<br/>ingest, status, chat, agent chat"]
+        R8["RLHF feedback, model status"]
+    end
+
+    BOT["Order bot thread<br/>every 120 s"]
+
+    routes --> ORM["SQLAlchemy models<br/>User, Profile, Stock, ConditionalOrder,<br/>TradingConfig, TickerFactors, Watchlist,<br/>SessionModel, UserSettings"]
+    BOT --> ORM
+    ORM --> DB[("SQLite")]
+
+    routes --> MK["Market helpers<br/>get_live_price, compute_risk_metrics,<br/>compute_buy_sell_pressure"]
+    BOT --> MK
+    MK --> YF["yfinance"]
+
+    routes -->|"AI_ENGINE_URL<br/>analyze, market-status, rlhf"| ENG["ai-engine"]
+    routes --> RAGM["rag/ package<br/>scraper, chunker, retriever,<br/>chat_engine, agent"]
+    RAGM --> QD[("Qdrant")]
+    RAGM --> GEM["Gemini"]

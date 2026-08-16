@@ -1,0 +1,67 @@
+erDiagram
+    USERS ||--o| PROFILES : has
+    USERS ||--o{ STOCKS : holds
+    USERS ||--o{ CONDITIONAL_ORDERS : places
+    USERS ||--o| TRADING_CONFIGS : configures
+    USERS ||--o{ TICKER_FACTORS : sets
+    USERS ||--o{ WATCHLIST : watches
+    USERS ||--o{ SESSIONS : "signs in on"
+    USERS ||--o| USER_SETTINGS : prefers
+
+    USERS {
+        int id PK
+        string email UK
+        string password "PBKDF2 hash, null for Google-only"
+        string google_id UK
+        string auth_provider "email or google"
+    }
+    STOCKS {
+        int id PK
+        int owner_id FK
+        string ticker
+        int qty
+        float buy_price "average cost"
+        float sentiment_score
+        float lstm_prediction_level3 "1d base case"
+        float pred_price_5d
+        float pred_price_20d
+        datetime last_analyzed_at "30-minute cooldown"
+    }
+    CONDITIONAL_ORDERS {
+        int id PK
+        int user_id FK
+        string order_type "stop_loss, target_sell, limit_buy, market_buy, market_sell"
+        float trigger_price
+        int qty
+        string status "active, triggered, cancelled"
+        int paired_id "OCO sibling"
+        string created_via "manual, chat, poller"
+        float pnl
+    }
+    TRADING_CONFIGS {
+        int user_id FK
+        float virtual_cash
+        float initial_cash
+        int max_concurrent_trades
+        bool is_configured
+        datetime last_review_at
+    }
+    TICKER_FACTORS {
+        int user_id FK
+        string ticker
+        float rsi_buy_below
+        float rsi_sell_above
+        float limit_buy_price
+        float limit_sell_price
+        float stop_loss_pct
+        float take_profit_pct
+        float min_ai_confidence
+        string capital_mode "percentage or fixed"
+    }
+    SESSIONS {
+        int user_id FK
+        string token_hash "SHA-256 of bearer token"
+        string device_name
+        string ip_address
+        bool revoked
+    }

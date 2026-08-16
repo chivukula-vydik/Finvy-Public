@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as OnboardingFlow
+    participant API as FastAPI
+    participant SMTP as SMTP server
+    participant DB as SQLite
+
+    U->>FE: enter email
+    FE->>API: POST /api/auth/send-otp {email}
+    API->>API: otp = secrets 6 digits, expires in 10 min, attempts = 0
+    API->>SMTP: send HTML email (or print to the log if SMTP is not configured)
+    API-->>FE: {status: sent, is_new_user}
+    U->>FE: enter code
+    FE->>API: POST /api/auth/verify-otp {email, otp}
+    alt wrong code
+        API-->>FE: 400 (after 5 wrong tries the code is deleted)
+    else expired
+        API-->>FE: 400 "OTP expired"
+    else correct
+        API->>API: delete OTP, mark email verified for 10 min
+        alt existing user
+            API->>DB: create session
+            API-->>FE: {is_new_user: false, token}
+            FE->>FE: logged in (or reset password)
+        else new user
+            API-->>FE: {is_new_user: true, token: null}
+            U->>FE: choose password
+            FE->>API: POST /api/auth/set-password {email, password}
+            API->>API: consume "verified" marker (else needs matching session)
+            API->>DB: create user (PBKDF2 hash) + empty profile
+            FE->>API: POST /api/login -> token
+            FE->>API: POST /api/auth/profile (Bearer token)
+        end
+    end

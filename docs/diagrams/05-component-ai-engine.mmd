@@ -1,0 +1,12 @@
+flowchart TB
+    IN["POST /api/analyze {ticker}"] --> SB["StockBrain.analyze_ticker_full()"]
+    SB --> CPI["get_live_inflation_rate()<br/>RBI DBIE -> MoSPI -> inflation.eu -> fallback"]
+    SB --> FUND["fundamentals<br/>NSE quote API (PE, market cap) -> yfinance info"]
+    SB --> NEWS["_fetch_news()<br/>NewsAPI (1 day) + Yahoo Finance, dedupe"]
+    NEWS --> FB["FinBERT per headline<br/>score = P(pos) - P(neg)"]
+    FB --> AVG["average sentiment -> bullish / bearish / neutral"]
+    AVG --> SUM["generate_news_summary()<br/>(rule-based fallback)"]
+    SB --> LSTM["FinvyInference.predict()<br/>finvy_final.pt, 20 MC passes"]
+    CPI & FUND & AVG & SUM & LSTM --> OUT["JSON row: sentiment, headlines,<br/>summary, PE, market cap, CPI,<br/>1d / 5d / 20d ranges"]
+    MS["GET /api/market-status"] --> IDX["NIFTY 50, SENSEX, BANK NIFTY<br/>5-minute sparklines"]
+    RH["POST /api/rlhf-internal"] --> BUF["record_feedback() -> buffer<br/>>= 16 -> background fine-tune"]

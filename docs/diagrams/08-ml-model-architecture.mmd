@@ -1,0 +1,23 @@
+flowchart TB
+    XS["x_seq<br/>(B, 30, 27)"] --> LP["Linear 27 -> 128"]
+    LP --> BL["BiLSTM<br/>2 layers, hidden 128, dropout 0.3"]
+    BL --> AT["additive attention pooling<br/>over 30 steps"]
+    AT --> LO["MLP -> z_lstm (64)"]
+
+    XT["x_tab<br/>(B, 31)"] --> FT["feature tokenisation<br/>each feature -> 64-d token + CLS"]
+    UN["optional user news<br/>sentiment, weight"] -. "extra token,<br/>key scaled x3 x weight" .-> TR
+    FT --> TR["Transformer encoder<br/>2 layers, 4 heads,<br/>intervening attention"]
+    TR --> TO["CLS -> z_trans (64)"]
+
+    TID["ticker_id"] --> EMB["Embedding 50 x 16"]
+
+    LO --> CAT["concat (144)"]
+    TO --> CAT
+    EMB --> CAT
+
+    CAT --> FH["MultiHorizonFusionHead<br/>one QuantileHead per horizon"]
+    CAT --> DH["DirectionHead per horizon<br/>P(up)"]
+    FH --> Q1["1d: q10 q25 q50 q75 q90"]
+    FH --> Q5["5d: q10 ... q90"]
+    FH --> Q20["20d: q10 ... q90"]
+    UN -. "additive adjustment x learnable scale<br/>x exp(-lambda_h x h), capped at 40%" .-> FH

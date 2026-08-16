@@ -1,0 +1,20 @@
+sequenceDiagram
+    autonumber
+    participant SPA as SPA
+    participant API as FastAPI
+    participant ENG as ai_engine (Flask)
+    participant FB as FinBERT
+    participant INF as FinvyInference
+    participant DB as SQLite
+
+    SPA->>API: POST /api/portfolio/{email}/analyze/{stock_id}
+    API->>DB: stock owned by email? 30-minute cooldown passed?
+    API->>ENG: POST /api/analyze {ticker}
+    ENG->>ENG: CPI (RBI / MoSPI / fallback), NSE PE and market cap, news
+    ENG->>FB: score each headline -> average sentiment
+    ENG->>ENG: 3-sentence summary (rule-based fallback)
+    ENG->>INF: predict(ticker) for 1d / 5d / 20d quantiles
+    ENG-->>API: [row with sentiment, headlines, summary, predictions]
+    API->>DB: save sentiment, headlines, 1d and 5d prediction columns
+    API--)API: BackgroundTask: RAG ingestion for this ticker
+    API-->>SPA: {status: success, predictions, ai_confidence}

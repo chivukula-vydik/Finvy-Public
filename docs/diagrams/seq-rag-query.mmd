@@ -1,0 +1,26 @@
+sequenceDiagram
+    autonumber
+    participant SPA as SPA
+    participant API as FastAPI
+    participant RET as retriever.py
+    participant QD as Qdrant
+    participant BM as BM25 cache (in memory)
+    participant EMB as Gemini embeddings
+    participant LLM as Gemini 2.0 Flash
+
+    SPA->>API: GET /api/rag/status/TCS.NS
+    API->>QD: points in tcs_ns_YYYY_MM_DD
+    API-->>SPA: {ready, chunks}
+    SPA->>API: POST /api/rag/chat/TCS.NS {query, history}
+    API->>RET: retrieve(ticker, query, top_k = 8)
+    RET->>RET: detect_intent (regex: expert_call, technical, macro), logged only
+    RET->>EMB: embed query (768-d)
+    RET->>QD: cosine top 8 in today's collection
+    opt BM25 retriever cached for today's collection
+        RET->>BM: keyword top 15
+        RET->>RET: EnsembleRetriever (0.6 dense / 0.4 BM25, reciprocal rank fusion)
+    end
+    RET-->>API: top 8 chunks
+    API->>LLM: system rules + numbered context + last 8 turns + question
+    LLM-->>API: answer with [Source] citations
+    API-->>SPA: {answer, sources[{name, url}], chunks_used}

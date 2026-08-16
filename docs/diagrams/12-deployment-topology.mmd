@@ -1,0 +1,15 @@
+flowchart LR
+    NET((Internet)) -->|":80"| FE
+
+    subgraph compose["docker compose (default network)"]
+        FE["frontend<br/>nginx:alpine<br/>published 80:80"]
+        BE["backend<br/>python:3.11-slim<br/>uvicorn :8000"]
+        AI["ai-engine<br/>python:3.11-slim<br/>flask :5000"]
+        QD["qdrant<br/>qdrant/qdrant<br/>:6333"]
+        FE -->|"/api/ -> http://backend:8000"| BE
+        BE -->|"AI_ENGINE_URL=http://ai-engine:5000"| AI
+        BE -->|"QDRANT_CLOUD_URL=http://qdrant:6333"| QD
+    end
+
+    BE --- V1[("volume finvy-db<br/>/app/data/finvy.db")]
+    QD --- V2[("volume qdrant-data<br/>/qdrant/storage")]

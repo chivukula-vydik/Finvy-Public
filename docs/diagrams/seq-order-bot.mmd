@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    participant BOT as Order bot thread
+    participant DB as SQLite
+    participant YF as Yahoo Finance
+
+    loop every 120 s (Mon to Fri, IST)
+        BOT->>DB: SELECT trading_configs WHERE is_configured
+        loop each user's ticker_factors
+            BOT->>YF: live price, 90-day history (RSI, beta, AI confidence)
+            BOT->>BOT: _evaluate_triggers(): limit_buy, rsi_buy,<br/>limit_sell, rsi_sell, stop_loss_pct, take_profit_pct
+            BOT->>BOT: _calculate_qty() then _check_filters()<br/>(min AI confidence, min sentiment, wallet,<br/>max concurrent trades, holdings)
+            alt passed
+                BOT->>DB: BEGIN IMMEDIATE, re-read wallet,<br/>update stocks and wallet, log market_buy or market_sell, COMMIT
+            end
+        end
+
+        BOT->>DB: SELECT conditional_orders WHERE status = active
+        loop each order
+            BOT->>YF: live price
+            alt stop_loss and price <= trigger<br/>or target_sell and price >= trigger
+                BOT->>DB: reduce or delete holding, credit wallet,<br/>status=triggered, record price and P&L
+                opt has OCO sibling
+                    BOT->>DB: sibling status = cancelled
+                end
+            else limit_buy and price <= trigger
+                BOT->>DB: add or average into holding,<br/>debit wallet, status = triggered
+            else holdings no longer cover the order
+                BOT->>DB: status = cancelled, note "insufficient holdings"
+            end
+        end
+    end

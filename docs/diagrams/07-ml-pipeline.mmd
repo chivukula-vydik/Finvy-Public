@@ -1,0 +1,31 @@
+flowchart LR
+    subgraph offline["Offline training (run_pipeline.py)"]
+        direction TB
+        S1["scrape_news.py<br/>Google News, Yahoo, Moneycontrol,<br/>BSE, NSE, ET RSS"] --> S2["FinBERT scoring<br/>sentiment_daily.csv"]
+        C1["collect_train.py<br/>OHLCV: Stooq -> NSE -> yfinance<br/>macro: ^NSEI, DXY, gold, VIX, US10Y"] --> C2["indicators, shock and<br/>positioning features"]
+        S2 --> C3["merge by ticker and date"]
+        C2 --> C3
+        C3 --> C4["30-day sequences + 31 tabular<br/>features + 1/5/20d alpha targets<br/>data/dataset.pkl"]
+        C4 --> T1["train.py<br/>per-ticker walk-forward CV<br/>5 folds, 30-day embargo"]
+        T1 --> T2["fold_1..5.pt -> finvy_best.pt<br/>(lowest val loss)"]
+        T1 --> T3["final retrain -> finvy_final.pt<br/>training_report.json"]
+    end
+
+    subgraph online["Online inference (ai_engine.py)"]
+        direction TB
+        I1["FinvyInference.predict(ticker)"] --> I2["fetch 31+ days OHLCV,<br/>macro, sentiment"]
+        I2 --> I3["same indicators and normalisation"]
+        I3 --> I4["20 MC-dropout passes<br/>average quantiles"]
+        I4 --> I5["denormalise alpha -> return -> price<br/>q10 / q50 / q90 per horizon"]
+    end
+
+    subgraph feedback["Feedback (RLHF)"]
+        direction TB
+        F1["user: TOO_HIGH / CORRECT / TOO_LOW"] --> F2["weighted reward<br/>(main.py /api/rlhf)"]
+        F2 --> F3["RLHFFineTuner buffer<br/>data/rlhf_buffer.jsonl + .pt"]
+        F3 -- "16 samples" --> F4["fine-tune fusion head only"]
+    end
+
+    T3 -. "finvy_final.pt" .-> I1
+    I5 -. "prediction shown" .-> F1
+    F4 -. "updated weights" .-> I1
