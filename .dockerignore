@@ -1,0 +1,18 @@
+node_modules
+dist
+.git
+.env
+.env.*
+!.env.example
+__pycache__
+*.pyc
+Finvy-main/
+backend/finvy.db
+backend/qdrant_storage
+backend/__pycache__
+backend/rag/__pycache__
+backend/tests
+backend/FINVY MODEL 2.0 - Copy/data
+backend/static_ui
+.deepeval
+*.log
