@@ -4,7 +4,7 @@ Thanks for your interest in improving Finvy. This guide explains how to set up t
 
 ## Ways to contribute
 
-- Report a bug or suggest a feature with the [issue templates](https://github.com/chivukula-vydik/finvy-open-source/issues/new/choose).
+- Report a bug or suggest a feature with the [issue templates](https://github.com/chivukula-vydik/finvy-public/issues/new/choose).
 - Pick up an item from the [Roadmap](README.md#roadmap) or the [Known issues](docs/ML_PIPELINE.md#known-issues). Good first targets: aligning `Inference.py` features, fixing RLHF fine-tuning, session expiry, and paying down ESLint warnings.
 - Improve the docs. If something confused you, it will confuse the next person too.
 

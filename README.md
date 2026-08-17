@@ -4,15 +4,15 @@
 
 **AI-assisted virtual trading for Indian equities: paper-trade Nifty 50 stocks with LSTM price ranges, FinBERT news sentiment and a chat agent that can place orders for you.**
 
-[![CI](https://github.com/chivukula-vydik/finvy-open-source/actions/workflows/ci.yml/badge.svg)](https://github.com/chivukula-vydik/finvy-open-source/actions/workflows/ci.yml)
-[![Total commits](https://img.shields.io/github/commit-activity/t/chivukula-vydik/finvy-open-source)](https://github.com/chivukula-vydik/finvy-open-source/commits)
-[![Commit activity](https://img.shields.io/github/commit-activity/m/chivukula-vydik/finvy-open-source)](https://github.com/chivukula-vydik/finvy-open-source/graphs/commit-activity)
-[![Last commit](https://img.shields.io/github/last-commit/chivukula-vydik/finvy-open-source)](https://github.com/chivukula-vydik/finvy-open-source/commits)
-[![Repo size](https://img.shields.io/github/repo-size/chivukula-vydik/finvy-open-source)](https://github.com/chivukula-vydik/finvy-open-source)
-[![Stars](https://img.shields.io/github/stars/chivukula-vydik/finvy-open-source?style=flat)](https://github.com/chivukula-vydik/finvy-open-source/stargazers)
-[![Forks](https://img.shields.io/github/forks/chivukula-vydik/finvy-open-source?style=flat)](https://github.com/chivukula-vydik/finvy-open-source/network/members)
-[![Open issues](https://img.shields.io/github/issues/chivukula-vydik/finvy-open-source)](https://github.com/chivukula-vydik/finvy-open-source/issues)
-[![License: MIT](https://img.shields.io/github/license/chivukula-vydik/finvy-open-source)](LICENSE)
+[![CI](https://github.com/chivukula-vydik/finvy-public/actions/workflows/ci.yml/badge.svg)](https://github.com/chivukula-vydik/finvy-public/actions/workflows/ci.yml)
+[![Total commits](https://img.shields.io/github/commit-activity/t/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public/commits)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public/graphs/commit-activity)
+[![Last commit](https://img.shields.io/github/last-commit/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public/commits)
+[![Repo size](https://img.shields.io/github/repo-size/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public)
+[![Stars](https://img.shields.io/github/stars/chivukula-vydik/finvy-public?style=flat)](https://github.com/chivukula-vydik/finvy-public/stargazers)
+[![Forks](https://img.shields.io/github/forks/chivukula-vydik/finvy-public?style=flat)](https://github.com/chivukula-vydik/finvy-public/network/members)
+[![Open issues](https://img.shields.io/github/issues/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public/issues)
+[![License: MIT](https://img.shields.io/github/license/chivukula-vydik/finvy-public)](LICENSE)
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -156,8 +156,8 @@ Detailed request flows, sequence diagrams and design trade-offs are in **[docs/A
 ### Option A: Docker Compose (recommended)
 
 ```bash
-git clone https://github.com/chivukula-vydik/finvy-open-source.git
-cd finvy-open-source
+git clone https://github.com/chivukula-vydik/finvy-public.git
+cd finvy-public
 cp .env.example .env          # then set GEMINI_API_KEY at minimum
 docker compose up --build -d
 ```
@@ -333,7 +333,7 @@ Routes marked 🔒 need an `Authorization: Bearer <session token>` header. Route
 ## Project structure
 
 ```text
-finvy-open-source/
+finvy-public/
 ├── backend/
 │   ├── main.py                    # FastAPI app: models, auth, portfolio, orders, order bot, RAG and agent routes
 │   ├── ai_engine.py               # Flask AI engine: FinBERT, news, fundamentals, CPI, LSTM inference, RLHF hook
