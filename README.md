@@ -1,6 +1,6 @@
 <div align="center">
 
-# Finvy
+<img src="docs/images/finvy-wordmark.png" alt="FINVY: Live Market Intelligence" width="380" />
 
 **AI-assisted virtual trading for Indian equities: paper-trade Nifty 50 stocks with LSTM price ranges, FinBERT news sentiment and a chat agent that can place orders for you.**
 
@@ -83,16 +83,24 @@ Finvy is a web app for practising trading on Indian equities (NSE and BSE ticker
 
 ## Screenshots
 
+<table>
+<tr>
+<td colspan="2" align="center"><b>Dashboard</b>: live indices, active orders, net worth over time and portfolio cards with AI targets<br/><img src="docs/images/screenshots/dashboard.png" alt="Finvy dashboard" /></td>
+</tr>
+<tr>
+<td width="50%" align="center"><b>Stock detail</b>: sentiment signal, news summary, EOD and 1-week price ranges, performance log<br/><img src="docs/images/screenshots/stock-detail.png" alt="Stock detail view" /></td>
+<td width="50%" align="center"><b>Watchlist and market overview</b>: RSI, quick analysis, top Nifty 50 gainers and losers<br/><img src="docs/images/screenshots/watchlist.png" alt="Watchlist and market overview" /></td>
+</tr>
+<tr>
+<td width="50%" align="center"><b>Landing page</b><br/><img src="docs/images/screenshots/landing.png" alt="Landing page" /></td>
+<td width="50%" align="center"><b>Mobile (installable PWA)</b><br/><img src="docs/images/screenshots/mobile.png" alt="Mobile view" width="260" /></td>
+</tr>
+</table>
+
+<sub>Screenshots use a demo account with virtual money. Prices are live market data at capture time.</sub>
+
 > [!NOTE]
-> **TODO:** add screenshots and a demo GIF. Suggested files: `docs/images/dashboard.png`, `docs/images/stock-detail.png`, `docs/images/agent-chat.gif`, `docs/images/mobile.png`.
-
-| Dashboard | Stock detail |
-|---|---|
-| ![Dashboard](docs/images/dashboard.png) <!-- TODO --> | ![Stock detail](docs/images/stock-detail.png) <!-- TODO --> |
-
-| Agent chat (GIF) | Mobile PWA |
-|---|---|
-| ![Agent chat demo](docs/images/agent-chat.gif) <!-- TODO --> | ![Mobile](docs/images/mobile.png) <!-- TODO --> |
+> **TODO:** add an agent-chat demo GIF at `docs/images/agent-chat.gif` (needs a Gemini API key to record).
 
 ## Architecture
 
