@@ -22,7 +22,6 @@ import argparse
 import json
 import logging
 import pickle
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from datetime import datetime
@@ -32,9 +31,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, TensorDataset, WeightedRandomSampler
-from torch.optim.lr_scheduler import CosineAnnealingLR, OneCycleLR
+from torch.optim.lr_scheduler import CosineAnnealingLR
 
-from model import FinvyModel, ModelConfig, RLHFFineTuner, MultiHorizonFusionHead
+from model import FinvyModel, ModelConfig
 
 logging.basicConfig(
     level   = logging.INFO,
@@ -992,9 +991,9 @@ def main():
 
     log.info(f"Dataset: {len(y):,} samples | X_seq={tuple(X_seq.shape)} | X_tab={tuple(X_tab.shape)}")
     if multi_horizon:
-        log.info(f"Multi-horizon targets: 1d + 5d + 20d ✓")
+        log.info("Multi-horizon targets: 1d + 5d + 20d ✓")
     else:
-        log.info(f"Single-horizon targets: 1d only (re-run collect_train.py for 5d/20d)")
+        log.info("Single-horizon targets: 1d only (re-run collect_train.py for 5d/20d)")
 
     # Dataset composition
     has_news = ds.get("has_news", np.zeros(len(y), dtype=np.int32))
@@ -1113,7 +1112,7 @@ def main():
         k: round(float(np.mean([m[k] for m in test_metrics_all if m.get(k) is not None])), 6)
         for k in numeric_keys
     }
-    log.info(f"\n=== Cross-fold average TEST metrics ===")
+    log.info("\n=== Cross-fold average TEST metrics ===")
     for k, v in avg_metrics.items():
         log.info(f"  {k:<30}: {v}")
 
@@ -1192,10 +1191,6 @@ def main():
     }, tab_means=tab_means, tab_stds=tab_stds)
     log.info(f"Final model saved -> {final_path}")
 
-    # ── RLHF fine-tuner init ──────────────────────────────────────────────
-    log.info("\nInitialising RLHF fine-tuner…")
-    rlhf = RLHFFineTuner(final_model, lr=1e-4)
-    log.info("RLHF ready.")
 
     # ── Save training report ──────────────────────────────────────────────
     report = {

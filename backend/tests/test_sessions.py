@@ -1,4 +1,3 @@
-import hashlib
 import secrets
 import pytest
 from fastapi.testclient import TestClient

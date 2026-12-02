@@ -897,7 +897,7 @@ if __name__ == "__main__":
         ticker_id         = 0,
         rolling_alpha_vol = 0.015,
     )
-    print(f"\npredict_price() output:")
+    print("\npredict_price() output:")
     for horizon, data in result.items():
         print(f"\n  {horizon}:")
         print(f"    Base:   {data['base_case']}")

@@ -1652,7 +1652,7 @@ def main():
 
     # ── Normalize tabular features (z-score) ─────────────────────────────
     X_tab_all, tab_means, tab_stds = normalise_tabular(X_tab_all)
-    log.info(f"  [norm] Tabular features z-score normalized (mean→0, std→1)")
+    log.info("  [norm] Tabular features z-score normalized (mean→0, std→1)")
 
     # ── Zero-row diagnostics ─────────────────────────────────────────────
     zero_rows_tab = (X_tab_all == 0.0).all(axis=1).sum()

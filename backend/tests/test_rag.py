@@ -1,5 +1,4 @@
 import os
-import pytest
 
 os.environ.setdefault("GEMINI_API_KEY", "test-key")
 os.environ.setdefault("QDRANT_CLOUD_URL", "http://localhost:6333")

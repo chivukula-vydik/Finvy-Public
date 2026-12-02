@@ -11,7 +11,6 @@ import numpy as np
 import requests as req_lib
 import pandas as pd
 import json
-import random
 import os
 import hashlib
 import hmac
@@ -27,7 +26,6 @@ from urllib.parse import urlencode, quote
 from pydantic import BaseModel
 from typing import Optional, List
 import threading
-import asyncio
 
 
 class InsufficientFunds(Exception):

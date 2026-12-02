@@ -5,13 +5,6 @@
 **AI-assisted virtual trading for Indian equities: paper-trade Nifty 50 stocks with LSTM price ranges, FinBERT news sentiment and a chat agent that can place orders for you.**
 
 [![CI](https://github.com/chivukula-vydik/finvy-public/actions/workflows/ci.yml/badge.svg)](https://github.com/chivukula-vydik/finvy-public/actions/workflows/ci.yml)
-[![Total commits](https://img.shields.io/github/commit-activity/t/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public/commits)
-[![Commit activity](https://img.shields.io/github/commit-activity/m/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public/graphs/commit-activity)
-[![Last commit](https://img.shields.io/github/last-commit/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public/commits)
-[![Repo size](https://img.shields.io/github/repo-size/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public)
-[![Stars](https://img.shields.io/github/stars/chivukula-vydik/finvy-public?style=flat)](https://github.com/chivukula-vydik/finvy-public/stargazers)
-[![Forks](https://img.shields.io/github/forks/chivukula-vydik/finvy-public?style=flat)](https://github.com/chivukula-vydik/finvy-public/network/members)
-[![Open issues](https://img.shields.io/github/issues/chivukula-vydik/finvy-public)](https://github.com/chivukula-vydik/finvy-public/issues)
 [![License: MIT](https://img.shields.io/github/license/chivukula-vydik/finvy-public)](LICENSE)
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)

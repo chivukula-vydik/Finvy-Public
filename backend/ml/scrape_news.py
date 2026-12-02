@@ -310,8 +310,8 @@ def scrape_et_rss(company_name: str, years: int) -> list[dict]:
     keyword = company_name.split()[0].lower()
     urls = [
         f"https://economictimes.indiatimes.com/topic/{quote_plus(company_name)}/rss.cms",
-        f"https://economictimes.indiatimes.com/markets/stocks/news/rss.cms",
-        f"https://economictimes.indiatimes.com/markets/rss.cms",
+        "https://economictimes.indiatimes.com/markets/stocks/news/rss.cms",
+        "https://economictimes.indiatimes.com/markets/rss.cms",
     ]
     for url in urls:
         try:
@@ -360,7 +360,7 @@ def scrape_moneycontrol_rss(ticker: str, company_name: str, years: int) -> list[
 
     # Topic search feed
     urls_to_try.append(
-        f"https://www.moneycontrol.com/rss/latestnews.xml"
+        "https://www.moneycontrol.com/rss/latestnews.xml"
     )
 
     # Markets general feed
