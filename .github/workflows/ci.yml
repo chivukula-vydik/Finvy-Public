@@ -34,7 +34,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Lint (pyflakes: syntax errors, undefined names, unused code)
+      - name: "Lint (pyflakes: syntax errors, undefined names, unused code)"
         run: |
           pip install ruff
           ruff check . --select E9,F --output-format github
