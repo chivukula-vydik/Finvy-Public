@@ -55,36 +55,8 @@ except ImportError as e:
     AGENT_AVAILABLE = False
     print(f"[Agent] LangGraph agent not available: {e}")
 
-# ── Model import (graceful fallback) ─────────────────────────────────────────
-import sys
+# ── Model path (the trained model itself runs in the AI engine) ─────────────
 _MODEL_DIR = os.path.join(os.path.dirname(__file__), "FINVY MODEL 2.0 - Copy")
-if _MODEL_DIR not in sys.path:
-    sys.path.insert(0, _MODEL_DIR)
-
-try:
-    import torch
-    from model import FinvyModel, ModelConfig
-    _model_cfg   = ModelConfig()
-    _finvy_model = FinvyModel(_model_cfg)
-
-    _ckpt_path = os.path.join(_MODEL_DIR, "models", "finvy_best.pt")
-    if os.path.exists(_ckpt_path):
-        import numpy as np
-        torch.serialization.add_safe_globals([np.ndarray, np._core.multiarray._reconstruct])
-        _finvy_model.load_state_dict(
-            torch.load(_ckpt_path, map_location="cpu", weights_only=False), strict=False
-        )
-        print(f"[Model] Loaded checkpoint: {_ckpt_path}")
-    else:
-        print("[Model] No checkpoint found — using random weights (predictions unreliable)")
-
-    _finvy_model.eval()
-    MODEL_AVAILABLE = True
-    print("[Model] FinvyModel loaded successfully.")
-except Exception as e:
-    MODEL_AVAILABLE = False
-    _finvy_model   = None
-    print(f"[Model] FinvyModel not available — insider prediction will use math fallback: {e}")
 
 
 app = FastAPI()
@@ -703,6 +675,52 @@ FAST2SMS_KEY = os.getenv("FAST2SMS_KEY", "")
 _otp_store:       dict = {}
 _phone_otp_store: dict = {}
 _otp_verified:    dict = {}  # email -> expiry; lets set-password run once after a verified OTP
+_phone_verified:  dict = {}  # 10-digit phone -> expiry; lets profile/verify-phone run once
+
+# Rate limits are per email / phone and survive re-sending a code, so the
+# per-code attempt cap can't be reset by requesting a new one.
+_OTP_SEND_LIMIT   = 5     # codes per key per window
+_OTP_FAIL_LIMIT   = 10    # wrong guesses per key per window, across all codes
+_OTP_WINDOW       = timedelta(hours=1)
+_OTP_COOLDOWN     = timedelta(seconds=30)
+_otp_send_log: dict[str, list[datetime]] = {}
+_otp_fail_log: dict[str, list[datetime]] = {}
+_otp_lock = threading.Lock()
+
+
+def _recent(log: dict, key: str) -> list:
+    cutoff = datetime.now(timezone.utc) - _OTP_WINDOW
+    events = [t for t in log.get(key, []) if t > cutoff]
+    log[key] = events
+    return events
+
+
+def _check_otp_send(key: str) -> None:
+    with _otp_lock:
+        sends = _recent(_otp_send_log, key)
+        now = datetime.now(timezone.utc)
+        if sends and now - sends[-1] < _OTP_COOLDOWN:
+            raise HTTPException(429, "Please wait a few seconds before requesting another code")
+        if len(sends) >= _OTP_SEND_LIMIT or len(_recent(_otp_fail_log, key)) >= _OTP_FAIL_LIMIT:
+            raise HTTPException(429, "Too many codes requested. Try again in an hour.")
+        sends.append(now)
+
+
+def _record_otp_failure(key: str) -> None:
+    with _otp_lock:
+        _recent(_otp_fail_log, key).append(datetime.now(timezone.utc))
+
+
+def _normalize_in_phone(raw: str) -> str:
+    """'+91 98765-43210', '919876543210', '09876543210' -> '9876543210'."""
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) != 10 or digits[0] not in "6789":
+        raise HTTPException(400, "Enter a valid 10-digit Indian mobile number")
+    return digits
 
 
 def get_db():
@@ -763,6 +781,9 @@ def _ensure_settings(user_id: int, db: Session) -> UserSettings:
     return settings
 
 
+SESSION_IDLE_TTL = timedelta(days=int(os.getenv("SESSION_IDLE_DAYS", "30")))
+
+
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     auth_header = request.headers.get("authorization", "")
     if not auth_header.startswith("Bearer "):
@@ -775,7 +796,15 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     ).first()
     if not session:
         raise HTTPException(401, "Invalid or expired session")
-    session.last_active_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    last = session.last_active_at or session.created_at
+    if last is not None and last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    if last is not None and now - last > SESSION_IDLE_TTL:
+        session.revoked = True
+        db.commit()
+        raise HTTPException(401, "Session expired. Please sign in again.")
+    session.last_active_at = now
     db.commit()
     user = db.query(User).filter(User.id == session.user_id).first()
     if not user:
@@ -1241,25 +1270,23 @@ def _score_text_with_finbert(text: str) -> tuple[float, str, float, str]:
 
 
 def _run_model_prediction(
+    ticker: str,
+    news_text: str,
     current_price: float,
     user_sentiment: float,
     user_weight: float,
     finbert_confidence: float,
-) -> dict[str, dict]:
-    if MODEL_AVAILABLE and _finvy_model is not None:
-        try:
-            import torch
-            cfg    = _model_cfg
-            x_seq  = torch.zeros(1, cfg.seq_len, cfg.n_price_features)
-            x_tab  = torch.zeros(1, cfg.n_tabular_features)
-            result = _finvy_model.predict_price(
-                x_seq          = x_seq,
-                x_tab          = x_tab,
-                current_price  = current_price,
-                user_sentiment = user_sentiment,
-                user_weight    = user_weight,
-                n_passes       = cfg.mc_passes,
-            )
+) -> tuple[dict[str, dict], bool]:
+    """Returns (predictions, used_model). Tries the trained model in the AI
+    engine (live features + user news); falls back to a closed-form estimate."""
+    try:
+        res = req_lib.post(
+            f"{AI_ENGINE_URL}/api/insider-predict",
+            json={"ticker": ticker, "news_text": news_text, "user_weight": user_weight},
+            timeout=90,
+        )
+        if res.ok:
+            result = res.json()
             out = {}
             horizon_labels = {"1d": "EOD", "5d": "1 Week"}
             for h_label, h_data in result.items():
@@ -1281,9 +1308,11 @@ def _run_model_prediction(
                     "decay_factor":   round(decay, 3),
                     "weight_applied": w_app,
                 }
-            return out
-        except Exception as e:
-            print(f"[InsiderPred] Model inference failed, using math fallback: {e}")
+            if out:
+                return out, True
+        print(f"[InsiderPred] AI engine returned {res.status_code}, using math fallback")
+    except Exception as e:
+        print(f"[InsiderPred] Model inference failed, using math fallback: {e}")
 
     lambda_decay   = 0.05
     horizon_days   = {"1d": 1, "5d": 5}
@@ -1313,7 +1342,7 @@ def _run_model_prediction(
             "decay_factor":   round(decay, 3),
             "weight_applied": round(user_weight * decay * 100, 1),
         }
-    return out
+    return out, False
 
 
 # ── Email OTP helper ──────────────────────────────────────────────────────────
@@ -1406,11 +1435,10 @@ class StockSell(BaseModel):
     sell_price: float
 
 class RLHFFeedback(BaseModel):
-    ticker:          Optional[str]   = None
+    ticker:          str
     prediction:      Optional[float] = None
     user_feedback:   str
     error_pct:       Optional[float] = 0.0
-    weighted_reward: Optional[float] = None
     comment:         Optional[str]   = None
 
 class ChatMessage(BaseModel):
@@ -1430,6 +1458,10 @@ class PhoneOTPRequest(BaseModel):
 class PhoneOTPVerify(BaseModel):
     phone: str
     otp:   str
+
+class LoginRequest(BaseModel):
+    email:    str
+    password: str
 
 class SetPassword(BaseModel):
     email:    str
@@ -1801,26 +1833,17 @@ def get_buy_sell_pressure(ticker: str):
 #  AUTH ROUTES
 # ═══════════════════════════════════════════════════════════════════════════════
 
-@app.post("/api/register")
-def register(user: dict, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == user['email']).first():
-        raise HTTPException(400, "Email already exists")
-    db.add(User(email=user['email'], password=_hash_password(user['password'])))
-    db.commit()
-    return {"message": "Registered"}
-
-
 @app.post("/api/login")
-def login(user: dict, request: Request, db: Session = Depends(get_db)):
-    db_user = db.query(User).filter(User.email == user['email']).first()
+def login(user: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    db_user = db.query(User).filter(User.email == user.email).first()
     if not db_user:
         raise HTTPException(401, "Invalid credentials")
     if db_user.password is None:
         raise HTTPException(401, "This account uses Google Sign-In.")
-    if not _verify_password(user['password'], db_user.password):
+    if not _verify_password(user.password, db_user.password):
         raise HTTPException(401, "Invalid credentials")
     if not db_user.password.startswith("pbkdf2_sha256$"):
-        db_user.password = _hash_password(user['password'])
+        db_user.password = _hash_password(user.password)
         db.commit()
     token = _create_session(db_user.id, request, db)
     _ensure_settings(db_user.id, db)
@@ -1835,6 +1858,7 @@ def login(user: dict, request: Request, db: Session = Depends(get_db)):
 
 @app.post("/api/auth/send-otp")
 def send_otp(body: OTPRequest, db: Session = Depends(get_db)):
+    _check_otp_send(f"email:{body.email.strip().lower()}")
     otp     = str(secrets.randbelow(900000) + 100000)
     expires = datetime.now(timezone.utc) + timedelta(minutes=10)
     _otp_store[body.email] = {"otp": otp, "expires": expires, "attempts": 0}
@@ -1852,6 +1876,7 @@ def verify_otp(body: OTPVerify, request: Request, db: Session = Depends(get_db))
         del _otp_store[body.email]
         raise HTTPException(400, "OTP expired — please request a new one")
     if not hmac.compare_digest(record["otp"], body.otp.strip()):
+        _record_otp_failure(f"email:{body.email.strip().lower()}")
         record["attempts"] = record.get("attempts", 0) + 1
         if record["attempts"] >= _OTP_MAX_ATTEMPTS:
             del _otp_store[body.email]
@@ -1892,9 +1917,8 @@ def set_password(body: SetPassword, request: Request, db: Session = Depends(get_
 
 @app.post("/api/auth/send-phone-otp")
 def send_phone_otp(body: PhoneOTPRequest):
-    pc = body.phone.strip().lstrip("+").lstrip("91").lstrip("0").strip()
-    if not pc.isdigit() or len(pc) != 10:
-        raise HTTPException(400, "Enter a valid 10-digit Indian mobile number")
+    pc = _normalize_in_phone(body.phone)
+    _check_otp_send(f"phone:{pc}")
     otp = str(secrets.randbelow(900000) + 100000)
     _phone_otp_store[pc] = {"otp": otp, "expires": datetime.now(timezone.utc) + timedelta(minutes=10), "attempts": 0}
     _send_otp_sms(pc, otp)
@@ -1903,7 +1927,7 @@ def send_phone_otp(body: PhoneOTPRequest):
 
 @app.post("/api/auth/verify-phone-otp")
 def verify_phone_otp(body: PhoneOTPVerify):
-    pc = body.phone.strip().lstrip("+").lstrip("91").lstrip("0").strip()
+    pc = _normalize_in_phone(body.phone)
     record = _phone_otp_store.get(pc)
     if not record:
         raise HTTPException(400, "No OTP requested for this number")
@@ -1911,12 +1935,14 @@ def verify_phone_otp(body: PhoneOTPVerify):
         del _phone_otp_store[pc]
         raise HTTPException(400, "OTP expired — please request a new one")
     if not hmac.compare_digest(record["otp"], body.otp.strip()):
+        _record_otp_failure(f"phone:{pc}")
         record["attempts"] = record.get("attempts", 0) + 1
         if record["attempts"] >= _OTP_MAX_ATTEMPTS:
             del _phone_otp_store[pc]
             raise HTTPException(400, "Too many incorrect attempts — please request a new code")
         raise HTTPException(400, "Incorrect code — please try again")
     del _phone_otp_store[pc]
+    _phone_verified[pc] = datetime.now(timezone.utc) + timedelta(minutes=10)
     return {"status": "verified", "phone": f"+91{pc}"}
 
 
@@ -1951,6 +1977,11 @@ def mark_phone_verified(body: dict, user: User = Depends(get_current_user), db: 
         raise HTTPException(400, "email and phone required")
     if user.email != email:
         raise HTTPException(403, "Not allowed to edit another user's profile")
+    pc = _normalize_in_phone(phone)
+    verified_until = _phone_verified.pop(pc, None)
+    if not (verified_until and verified_until > datetime.now(timezone.utc)):
+        raise HTTPException(403, "Verify this number with a one-time code first")
+    phone = f"+91{pc}"
     profile = db.query(Profile).filter(Profile.user_id == user.id).first()
     if not profile:
         profile = Profile(user_id=user.id)
@@ -2114,6 +2145,8 @@ def add_stock(email: str, stock: StockAdd, db: Session = Depends(get_db)):
         raise HTTPException(404, detail=f"User '{email}' not found.")
     if stock.qty <= 0:
         raise HTTPException(400, detail="Quantity must be a positive integer.")
+    if not (stock.buy_price > 0):
+        raise HTTPException(400, detail="Buy price must be greater than 0.")
     pd_date = None
     if stock.buy_date:
         try:
@@ -2155,6 +2188,8 @@ def buy_more_stock(email: str, stock: StockBuyMore, db: Session = Depends(get_db
         raise HTTPException(404, detail=f"User '{email}' not found.")
     if stock.qty <= 0:
         raise HTTPException(400, detail="Quantity must be a positive integer.")
+    if not (stock.buy_price > 0):
+        raise HTTPException(400, detail="Buy price must be greater than 0.")
     pd_date = None
     if stock.buy_date:
         try:
@@ -2206,6 +2241,8 @@ def sell_stock(email: str, body: StockSell, db: Session = Depends(get_db)):
         raise HTTPException(404, detail=f"User '{email}' not found.")
     if body.qty <= 0:
         raise HTTPException(400, detail="Sell quantity must be a positive integer.")
+    if not (body.sell_price > 0):
+        raise HTTPException(400, detail="Sell price must be greater than 0.")
     existing = db.query(Stock).filter(
         Stock.owner_id == user.id,
         Stock.ticker   == body.ticker.upper()
@@ -2342,7 +2379,9 @@ def insider_prediction(
 
     user_sentiment, sentiment_label, finbert_confidence, scored_by = _score_text_with_finbert(news_text)
 
-    predictions = _run_model_prediction(
+    predictions, used_model = _run_model_prediction(
+        ticker             = s.ticker,
+        news_text          = news_text,
         current_price      = current_price,
         user_sentiment     = user_sentiment,
         user_weight        = weight,
@@ -2359,7 +2398,7 @@ def insider_prediction(
         "scored_by":          scored_by,
         "user_weight":        weight,
         "predictions":        predictions,
-        "model_available":    MODEL_AVAILABLE,
+        "model_available":    used_model,
     }
 
 
@@ -2367,22 +2406,32 @@ def insider_prediction(
 #  RLHF ROUTE
 # ═══════════════════════════════════════════════════════════════════════════════
 
+# direction the 1-day median should move: too high -> down, too low -> up
+_RLHF_DIRECTION = {"TOO_HIGH": -1, "TOO_LOW": 1, "FAIR": 0, "CORRECT": 0}
+
+
 @app.post("/api/rlhf")
-def submit_rlhf(feedback: RLHFFeedback, db: Session = Depends(get_db)):
-    base = {"TOO_HIGH": -1.0, "CORRECT": 1.0, "TOO_LOW": -0.5}.get(feedback.user_feedback, 0.0)
-    ep   = float(feedback.error_pct or 0)
-    wr   = feedback.weighted_reward or round(base * max(0.05, 1.0 - ep / 100.0), 4)
-    print(f"[RLHF] {feedback.ticker} | {feedback.user_feedback} | wr={wr:.4f}")
+def submit_rlhf(feedback: RLHFFeedback, user: User = Depends(get_current_user)):
+    label = feedback.user_feedback.upper()
+    if label not in _RLHF_DIRECTION:
+        raise HTTPException(400, "user_feedback must be TOO_HIGH, FAIR or TOO_LOW")
+    direction = _RLHF_DIRECTION[label]
+    # Weight is computed here, never taken from the client (same formula the
+    # feedback panel displays).
+    ep = max(0.0, min(100.0, float(feedback.error_pct or 0)))
+    weight = round(max(0.05, 1.0 - ep / 100.0), 4)
+    print(f"[RLHF] {feedback.ticker} | {label} | user={user.id} | w={weight:.4f}")
     try:
         req_lib.post(
             f"{AI_ENGINE_URL}/api/rlhf-internal",
             json={"ticker": feedback.ticker, "prediction": feedback.prediction,
-                  "weighted_reward": wr, "comment": feedback.comment},
+                  "weighted_reward": weight, "direction": direction,
+                  "comment": feedback.comment},
             timeout=5,
         )
     except Exception:
         pass
-    return {"status": "received", "direction": feedback.user_feedback, "weighted_reward": wr}
+    return {"status": "received", "direction": label, "weighted_reward": weight}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -2390,7 +2439,8 @@ def submit_rlhf(feedback: RLHFFeedback, db: Session = Depends(get_db)):
 # ═══════════════════════════════════════════════════════════════════════════════
 
 @app.post("/api/rag/ingest/{ticker:path}")
-def rag_ingest(ticker: str, background_tasks: BackgroundTasks):
+def rag_ingest(ticker: str, background_tasks: BackgroundTasks,
+               user: User = Depends(get_current_user)):
     if not RAG_AVAILABLE:
         raise HTTPException(503, "RAG modules not installed.")
     background_tasks.add_task(_run_ingestion, ticker, compute_risk_metrics(ticker))
@@ -2398,7 +2448,7 @@ def rag_ingest(ticker: str, background_tasks: BackgroundTasks):
 
 
 @app.get("/api/rag/status/{ticker:path}")
-def rag_status(ticker: str):
+def rag_status(ticker: str, user: User = Depends(get_current_user)):
     if not RAG_AVAILABLE:
         return {"ready": False, "reason": "rag_not_installed", "chunks": 0, "qdrant_cloud": False}
     if not is_qdrant_cloud_reachable():
@@ -2420,7 +2470,7 @@ class AgentChatMessage(BaseModel):
 
 
 @app.post("/api/rag/chat/{ticker:path}")
-def rag_chat_endpoint(ticker: str, body: ChatMessage):
+def rag_chat_endpoint(ticker: str, body: ChatMessage, user: User = Depends(get_current_user)):
     if not RAG_AVAILABLE:
         raise HTTPException(503, "RAG modules not installed.")
     if not body.query.strip():
@@ -2863,11 +2913,11 @@ def analyze_watchlist_ticker(email: str, ticker: str, db: Session = Depends(get_
 
 @app.get("/api/model/status")
 def model_status():
+    ckpt = os.path.join(_MODEL_DIR, "models", "finvy_final.pt")
     return {
-        "model_available":    MODEL_AVAILABLE,
-        "model_dir":          _MODEL_DIR,
-        "checkpoint":         os.path.join(_MODEL_DIR, "models", "finvy_best.pt"),
-        "checkpoint_exists":  os.path.exists(os.path.join(_MODEL_DIR, "models", "finvy_best.pt")),
+        "model_runs_in":      "ai-engine",
+        "checkpoint":         ckpt,
+        "checkpoint_exists":  os.path.exists(ckpt),
         "agent_available":    AGENT_AVAILABLE,
     }
 

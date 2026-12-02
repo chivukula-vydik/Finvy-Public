@@ -2898,12 +2898,11 @@ export default function App() {
   };
 
   const handleFeedback = useCallback((type: string, errorPct: number, comment: string) => {
-    const rm: Record<string, number> = { TOO_HIGH: -1, CORRECT: 1, TOO_LOW: -0.5 };
-    const wr = parseFloat(((rm[type] ?? 0) * Math.max(0.05, 1 - errorPct / 100)).toFixed(4));
+    // The server derives the training weight; the client only reports what it saw.
     axios.post('/api/rlhf', {
       ticker: selectedStock?.ticker,
       prediction: selectedStock?.lstm_prediction_level3 ?? selectedStock?.forecastPrice,
-      user_feedback: type, error_pct: errorPct, weighted_reward: wr, comment,
+      user_feedback: type, error_pct: errorPct, comment,
     }).catch(() => {});
   }, [selectedStock]);
 
