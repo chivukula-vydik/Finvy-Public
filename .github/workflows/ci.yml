@@ -9,8 +9,16 @@ permissions:
   contents: read
 
 jobs:
+  approve:
+    name: Await approval
+    runs-on: ubuntu-latest
+    environment: ci-approval  # required reviewers set in repo Settings > Environments
+    steps:
+      - run: echo "Approved"
+
   frontend:
     name: Frontend (lint + build)
+    needs: approve
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +32,7 @@ jobs:
 
   backend:
     name: Backend (lint + tests)
+    needs: approve
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -50,6 +59,7 @@ jobs:
 
   model:
     name: Model (checkpoint + inference tests)
+    needs: approve
     runs-on: ubuntu-latest
     defaults:
       run:
