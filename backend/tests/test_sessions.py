@@ -58,7 +58,8 @@ def test_list_sessions(client, seeded_user):
 def test_revoke_other_session(client, seeded_user):
     email, token = seeded_user
     # Login again to create a second session
-    from main import _otp_store
+    from main import _otp_store, _otp_send_log
+    _otp_send_log.clear()  # skip the 30 s resend cooldown
     client.post("/api/auth/send-otp", json={"email": email})
     otp = _otp_store[email]["otp"]
     res2 = client.post("/api/auth/verify-otp", json={"email": email, "otp": otp})
@@ -81,7 +82,8 @@ def test_revoke_other_session(client, seeded_user):
 def test_revoke_others(client, seeded_user):
     email, token = seeded_user
     # Create second session
-    from main import _otp_store
+    from main import _otp_store, _otp_send_log
+    _otp_send_log.clear()  # skip the 30 s resend cooldown
     client.post("/api/auth/send-otp", json={"email": email})
     otp = _otp_store[email]["otp"]
     res2 = client.post("/api/auth/verify-otp", json={"email": email, "otp": otp})

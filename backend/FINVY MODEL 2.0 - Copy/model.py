@@ -720,11 +720,11 @@ class RLHFFineTuner:
     def __init__(self, model: FinvyModel, lr: float = 1e-4):
         self.model = model
 
-        # Freeze both branches
-        for p in model.lstm_branch.parameters():
-            p.requires_grad = False
-        for p in model.transformer_branch.parameters():
-            p.requires_grad = False
+        # Freeze everything except the fusion head
+        for module in (model.lstm_branch, model.transformer_branch,
+                       model.ticker_embed, model.direction_heads):
+            for p in module.parameters():
+                p.requires_grad = False
 
         self.optimizer = torch.optim.AdamW(
             model.fusion.parameters(), lr=lr, weight_decay=1e-4
@@ -746,11 +746,13 @@ class RLHFFineTuner:
             tensors    = torch.load(pt_path, map_location="cpu")
             for i, meta in enumerate(meta_lines):
                 self.buffer.append({
-                    "x_seq":    tensors["x_seq"][i],
-                    "x_tab":    tensors["x_tab"][i],
-                    "pred":     meta["predicted_return"],
-                    "reward":   meta["reward"],
-                    "saved_at": meta.get("saved_at", ""),
+                    "x_seq":     tensors["x_seq"][i],
+                    "x_tab":     tensors["x_tab"][i],
+                    "pred":      meta["predicted_return"],
+                    "reward":    meta["reward"],
+                    "direction": meta.get("direction"),
+                    "ticker_id": meta.get("ticker_id", 0),
+                    "saved_at":  meta.get("saved_at", ""),
                 })
             import logging
             logging.getLogger("rlhf").info(
@@ -771,6 +773,8 @@ class RLHFFineTuner:
                 f.write(json.dumps({
                     "predicted_return": item["pred"],
                     "reward":           item["reward"],
+                    "direction":        item.get("direction"),
+                    "ticker_id":        item.get("ticker_id", 0),
                     "saved_at":         item.get("saved_at", ""),
                 }) + "\n")
         torch.save({
@@ -784,49 +788,71 @@ class RLHFFineTuner:
         x_tab:            torch.Tensor,
         predicted_return: float,
         reward:           float,
+        direction:        Optional[float] = None,
+        ticker_id:        int = 0,
     ):
+        """
+        direction: -1 = prediction was too high, +1 = too low, 0 = fair.
+        reward:    feedback weight; only its magnitude is used for training.
+        """
         from datetime import datetime
         item = {
-            "x_seq":   x_seq.detach().cpu(),
-            "x_tab":   x_tab.detach().cpu(),
-            "pred":    predicted_return,
-            "reward":  reward,
-            "saved_at":datetime.now().isoformat(),
+            "x_seq":     x_seq.detach().cpu(),
+            "x_tab":     x_tab.detach().cpu(),
+            "pred":      predicted_return,
+            "reward":    reward,
+            "direction": direction,
+            "ticker_id": int(ticker_id),
+            "saved_at":  datetime.now().isoformat(),
         }
         self.buffer.append(item)
         self._save_buffer()
 
-    def finetune(self, min_samples: int = 16) -> float | None:
-        if len(self.buffer) < min_samples:
+    def finetune(self, min_samples: int = 16, steps: int = 5,
+                 nudge_iqr: float = 0.25) -> float | None:
+        """
+        Nudges the 1-day median toward what traders said:
+          too high -> target = q50 - nudge_iqr * IQR
+          too low  -> target = q50 + nudge_iqr * IQR
+          fair     -> target = q50 (anchors the prediction in place)
+        Targets are fixed from the model's own output before the update, so
+        everything stays in model units (alpha-normalised or raw returns).
+        """
+        items = [it for it in self.buffer if it.get("direction") is not None]
+        if len(self.buffer) < min_samples or not items:
             return None
 
-        self.model.train()
+        x_seq = torch.cat([it["x_seq"] for it in items], dim=0)
+        x_tab = torch.cat([it["x_tab"] for it in items], dim=0)
+        tid   = torch.tensor([int(it.get("ticker_id", 0)) for it in items], dtype=torch.long)
+        dirs  = torch.tensor([float(it["direction"]) for it in items], dtype=torch.float32)
+        wts   = torch.tensor([max(0.05, abs(float(it["reward"]))) for it in items],
+                             dtype=torch.float32)
 
-        # Batch all samples for a single gradient step
-        x_seq_batch = torch.cat([item["x_seq"] for item in self.buffer], dim=0)
-        x_tab_batch = torch.cat([item["x_tab"] for item in self.buffer], dim=0)
-        rewards     = torch.tensor(
-            [item["reward"] for item in self.buffer], dtype=torch.float32
-        )
+        q50 = self.model.fusion.q50_idx
+        self.model.eval()
+        with torch.no_grad():
+            q_before, _ = self.model(x_seq, x_tab, ticker_id=tid)
+            iqr    = (q_before[:, q50 + 1] - q_before[:, q50 - 1]).abs().clamp(min=1e-3)
+            target = q_before[:, q50] + dirs * nudge_iqr * iqr
 
-        pred        = self.model(x_seq_batch, x_tab_batch)  # (N, Q)
-        median_pred = pred[:, 2]                             # q50
+        # Frozen branches stay in eval mode (no dropout noise); only fusion trains.
+        self.model.fusion.train()
+        avg_loss = 0.0
+        for _ in range(steps):
+            q_now, _ = self.model(x_seq, x_tab, ticker_id=tid)
+            loss = (wts * (q_now[:, q50] - target) ** 2).mean()
+            self.optimizer.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(self.model.fusion.parameters(), 1.0)
+            self.optimizer.step()
+            avg_loss += loss.item() / steps
+        self.model.eval()
 
-        loss = -(rewards * median_pred).mean()
-        self.optimizer.zero_grad()
-        loss.backward()
-        nn.utils.clip_grad_norm_(self.model.fusion.parameters(), 1.0)
-        self.optimizer.step()
-
-        avg_loss = loss.item()
         self.buffer.clear()
-
-        # Clear persisted buffer too (already processed)
         for p in (Path(self.BUFFER_PATH), Path(self.BUFFER_PATH).with_suffix(".pt")):
             if p.exists():
                 p.unlink()
-
-        self.model.eval()
         return avg_loss
 
 

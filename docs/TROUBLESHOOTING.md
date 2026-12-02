@@ -68,7 +68,7 @@ yfinance calls failed or were rate-limited. Yahoo often throttles cloud and data
 Analysis per holding is limited to once every 30 minutes (`last_analyzed_at`). Watchlist analysis results are cached for 30 minutes.
 
 **The prediction card shows a ±2.2% band that just follows sentiment.**
-This is the fallback path. The AI engine logs `[LSTM] predict failed` because live inference builds 23 tabular features where the checkpoint expects 31. See [ML_PIPELINE.md, Known issues](ML_PIPELINE.md#known-issues).
+This is the fallback path, used when the AI engine logs `[LSTM] predict failed` or `[LSTM] Failed to load inference bridge`. The usual cause is yfinance returning no OHLCV for the ticker (see the rate-limit note above). A `Tabular feature mismatch` error means the checkpoint was trained with a different feature list than `collect_train.py` now defines: retrain, or restore the matching `collect_train.py`.
 
 **The news summary is a template ("X has N news items today showing ... sentiment").**
 `generate_news_summary` calls Vertex AI with a placeholder project and falls back to this template. Expected with the current code.

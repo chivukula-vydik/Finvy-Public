@@ -624,6 +624,30 @@ def market_status():
     return jsonify(brain.get_market_status())
 
 
+@app.route("/api/insider-predict", methods=["POST"])
+def insider_predict():
+    """
+    Runs the trained model on live features for `ticker` with the user's news
+    injected. main.py falls back to a closed-form estimate if this fails.
+    """
+    payload   = request.json or {}
+    ticker    = (payload.get("ticker") or "").strip()
+    news_text = (payload.get("news_text") or "").strip()
+    weight    = max(0.0, min(1.0, float(payload.get("user_weight", 0.8))))
+    if not ticker or not news_text:
+        return jsonify({"error": "ticker and news_text required"}), 400
+
+    finvy = _get_finvy()
+    if finvy is None:
+        return jsonify({"error": "model_not_ready"}), 503
+    try:
+        raw = finvy.predict(ticker=ticker, user_news=news_text, user_weight=weight)
+    except Exception as e:
+        print(f"[Insider] predict failed for {ticker}: {e}")
+        return jsonify({"error": str(e)}), 500
+    return jsonify({h: raw[h] for h in ("1d", "5d") if h in raw})
+
+
 RLHF_UPDATE_THRESHOLD = 16  # trigger fine-tune every N feedback samples
 
 
@@ -647,10 +671,11 @@ def rlhf_internal():
     payload = request.json or {}
     ticker          = payload.get("ticker")
     weighted_reward = float(payload.get("weighted_reward", 0.0))
+    direction       = payload.get("direction")
     comment         = payload.get("comment", "")
 
-    if not ticker or weighted_reward == 0.0:
-        return jsonify({"status": "skipped", "reason": "no ticker or zero reward"})
+    if not ticker or direction not in (-1, 0, 1):
+        return jsonify({"status": "skipped", "reason": "missing ticker or direction"})
 
     finvy = _get_finvy()
     if finvy and finvy.model is not None:
@@ -659,6 +684,7 @@ def rlhf_internal():
                 ticker           = ticker,
                 predicted_return = float(payload.get("prediction") or 0.0),
                 reward           = weighted_reward,
+                direction        = float(direction),
             )
             buf_size = len(finvy.rlhf.buffer)
             print(f"[RLHF-internal] {ticker} | reward={weighted_reward:.4f} | "

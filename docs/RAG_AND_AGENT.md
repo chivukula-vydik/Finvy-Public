@@ -153,9 +153,9 @@ Orders created here are executed later by the order bot ([ARCHITECTURE.md](ARCHI
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/api/rag/ingest/{ticker}` | (none) | `{status: "ingestion_started"}` |
-| GET | `/api/rag/status/{ticker}` | (none) | `{ready, chunks, qdrant_cloud, reason, collection}` |
-| POST | `/api/rag/chat/{ticker}` | `{query, history}` | `{answer, sources, chunks_used, context_available}` |
+| POST | `/api/rag/ingest/{ticker}` 🔒 | (none) | `{status: "ingestion_started"}` |
+| GET | `/api/rag/status/{ticker}` 🔒 | (none) | `{ready, chunks, qdrant_cloud, reason, collection}` |
+| POST | `/api/rag/chat/{ticker}` 🔒 | `{query, history}` | `{answer, sources, chunks_used, context_available}` |
 | POST | `/api/agent/chat/{ticker}` 🔒 | `{query, history, email}` | `{answer, sources, tools_used, order_created}` |
 
 `history` is a list of `{"role": "user" | "assistant", "content": "..."}`.

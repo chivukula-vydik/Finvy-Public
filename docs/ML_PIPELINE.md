@@ -197,15 +197,15 @@ The stock's `sentiment_score` is the mean over today's headlines. The label is `
 `POST /api/portfolio/{email}/insider-prediction/{stock_id}` lets a user type a piece of news and see its possible effect:
 
 1. `_score_text_with_finbert` (despite its name) asks **Gemini 2.5 Flash** for `{label, score, confidence}`. If that fails, it falls back to a keyword heuristic.
-2. `_run_model_prediction` calls the in-process `FinvyModel.predict_price` with the user sentiment and weight. If the model is unavailable, it uses a closed-form fallback: `adjustment = sentiment × weight × e^(-0.05·h)`, capped at ±40%.
-
-See [Known issues](#known-issues): the in-process model currently runs on untrained weights with all-zero inputs.
+2. `_run_model_prediction` calls the AI engine's `/api/insider-predict`, which runs `FinvyInference.predict(ticker, user_news, user_weight)` on live features with the trained checkpoint. If the engine is unavailable, the backend uses a closed-form fallback: `adjustment = sentiment × weight × e^(-0.05·h)`, capped at ±40%, and returns `model_available: false`.
 
 ## Online RLHF loop
 
 [![Sequence rlhf loop diagram](images/architecture/seq-rlhf-loop.png)](images/architecture/seq-rlhf-loop.svg)
 
 Feedback only counts for a ticker that the engine has predicted since it last started, because `record_feedback` needs the tensors kept from `predict()`.
+
+The backend maps each vote to a direction (too high = -1, fair = 0, too low = +1) and a weight of `max(0.05, 1 - error_pct/100)`; neither comes from the client. Once 16 samples are buffered, `RLHFFineTuner.finetune` freezes everything except the fusion head, fixes a target of `q50 ± 0.25 × IQR` from the model's own pre-update output (fair votes anchor `q50` in place), and takes 5 weighted MSE steps. The updated checkpoint keeps `tab_means`, `tab_stds` and the training `meta`, and is written atomically.
 
 ## Reproducing training
 
@@ -216,15 +216,11 @@ python run_pipeline.py                               # scrape -> collect -> trai
 python run_pipeline.py --tickers TCS.NS INFY.NS --years 2 --epochs 20   # quick smoke run
 python run_pipeline.py --skip_collect --dataset data/dataset.pkl        # retrain from an existing dataset
 
-python -m pytest tests                               # shapes, losses, embargo, alpha targets
+python -m pytest tests                               # shapes, losses, embargo, alpha targets, checkpoint inference
 python Inference.py --ticker TCS.NS --user_news "Strong Q3 beat" --user_weight 0.8
 ```
 
 ## Known issues
 
-These come from reading and running the code, and they are listed so nobody is misled about what the app shows today.
-
-1. **Live inference feature mismatch (high impact).** `Inference.py` defines 23 `TABULAR_FEATURES`, while the checkpoint and `collect_train.py` use 31. Normalisation (`X_tab - tab_means`) then fails with `ValueError: operands could not be broadcast together with shapes (23,) (31,)` (reproduced in the Docker image), `ai_engine` logs `[LSTM] predict failed`, and the stock card shows the sentiment-based fallback described above. **Fix:** compute the 8 missing direction-signal features in `Inference.py` (copying the logic from `collect_train.py`) and add a test that loads `finvy_final.pt` and calls `predict()`.
-2. **RLHF fine-tune never completes.** `RLHFFineTuner.finetune` does `pred = self.model(...)` and then `pred[:, 2]`, but `forward` returns a `(quantiles, directions)` tuple, so a `TypeError` is raised and logged as `[RLHF] Fine-tune error`. **Also**, `run_rlhf_update` would save a checkpoint without `tab_means`, `tab_stds` and `meta`, which would break normalisation after a restart. Fix both together.
-3. **In-process insider model is untrained.** `main.py` loads `finvy_best.pt` with `load_state_dict(torch.load(...), strict=False)` without unwrapping `["model_state"]`, so no weights are loaded (and `strict=False` hides this). It also feeds all-zero `x_seq` and `x_tab`. In the Docker image (NumPy 1.26) loading stops even earlier with `module 'numpy._core' has no attribute 'multiarray'`, so `MODEL_AVAILABLE` is false and the closed-form fallback is used. Either way, the result comes from the user-news adjustment only.
-4. **`ai_confidence.sentiment_strength` is a constant 0** in `compute_risk_metrics`.
+1. **Feature parity is now enforced.** `Inference.py` imports `PRICE_FEATURES`, `TABULAR_FEATURES` and `add_direction_features` from `collect_train.py`, refuses to load a checkpoint whose feature counts differ, and `tests/test_inference_checkpoint.py` loads `finvy_final.pt` and runs `predict()` end to end in CI. `market_breadth` and `sector_momentum_rank` are rebuilt live from a Nifty 50 download; if that fails they fall back to 0.5 and 0.
+2. **`ai_confidence.sentiment_strength` is a constant 0** in `compute_risk_metrics`.

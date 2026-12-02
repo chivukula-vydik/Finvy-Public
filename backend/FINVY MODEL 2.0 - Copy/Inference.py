@@ -7,7 +7,7 @@ What this does:
   1. Loads finvy_final.pt
   2. For any Nifty 50 ticker + date:
        a. Fetches last 31 days of OHLCV  (Stooq → NSE → yfinance fallback)
-       b. Computes all 19 technical indicators
+       b. Computes the technical and direction features used in training
        c. Loads today's sentiment from sentiment_daily.csv
        d. Fetches today's macro values (nifty50, dxy, gold, india_vix, us10y)
        e. Computes shock features
@@ -33,6 +33,7 @@ Usage:
 
 import argparse
 import logging
+import os
 import random
 import time
 import warnings
@@ -62,45 +63,14 @@ log = logging.getLogger("inference")
 SEQUENCE_LEN = 30       # 30-day lookback window
 BUFFER_DAYS  = 10       # extra days fetched to absorb weekends / holidays
 
-PRICE_FEATURES = [
-    "Open", "High", "Low", "Close", "Volume",
-    "rsi", "macd", "macd_signal", "macd_hist",
-    "bb_pct", "atr",
-    "vwap", "vol_ratio",
-    "sma5_slope", "range_atr", "open_gap",
-    "ret_1d", "ret_5d", "ret_20d",
-    "ret_60d",
-    "rvol_5d", "rvol_20d", "rvol_60d",
-    "momentum_5_20", "momentum_20_50",
-    "rsi_weekly",
-    "pct_up_days_20",
-]  # 26 features
-
-TABULAR_FEATURES = [
-    "sentiment",
-    "raw_sentiment",
-    "news_count",
-    "has_news",
-    "days_since_news",
-    "sentiment_carried",
-    "prev_close",
-    "prev_close_return",
-    "nifty50",
-    "dxy",
-    "gold",
-    "india_vix",
-    "us10y",
-    "shock_flag",
-    "shock_direction",
-    "shock_magnitude",
-    "vol_regime",
-    "dist_sma20",
-    "dist_sma50",
-    "pct_from_52w_high",
-    "pct_from_52w_low",
-    "mean_rev_z",
-    "relative_strength",
-]  # 23 features — must match collect_train.py TABULAR_FEATURES exactly
+# Feature lists and the direction-feature logic are imported from the training
+# collector so inference can never drift from what the checkpoint was trained on.
+from collect_train import (  # noqa: E402
+    NIFTY_50_SECTORS,
+    PRICE_FEATURES,
+    TABULAR_FEATURES,
+    add_direction_features,
+)
 
 MACRO_SYMBOLS = {
     "nifty50":   "^NSEI",
@@ -440,6 +410,7 @@ class FinvyInference:
         self.model_cfg  = None
         self.rlhf       = None
         self._last_tensors: dict = {}   # stores x_seq, x_tab for RLHF feedback
+        self._cross_cache:  dict = {}   # prediction date -> Nifty 50 closes
 
         self._load_model()
         self._load_sentiment_index()
@@ -464,6 +435,20 @@ class FinvyInference:
         # Load tabular normalization stats saved by collect_train.py
         self.tab_means = np.array(ckpt.get("tab_means", np.zeros(len(TABULAR_FEATURES))), dtype=np.float32)
         self.tab_stds  = np.array(ckpt.get("tab_stds",  np.ones(len(TABULAR_FEATURES))),  dtype=np.float32)
+        self.ckpt_meta = ckpt.get("meta", {})
+
+        n_tab = self.model_cfg.n_tabular_features
+        n_seq = self.model_cfg.n_price_features
+        if len(TABULAR_FEATURES) != n_tab or len(self.tab_means) != n_tab:
+            raise ValueError(
+                f"Tabular feature mismatch: inference builds {len(TABULAR_FEATURES)}, "
+                f"checkpoint expects {n_tab} (tab_means has {len(self.tab_means)})."
+            )
+        if len(PRICE_FEATURES) != n_seq:
+            raise ValueError(
+                f"Price feature mismatch: inference builds {len(PRICE_FEATURES)}, "
+                f"checkpoint expects {n_seq}."
+            )
 
         # Ticker-to-id mapping and alpha mode flag
         self.ticker_to_id = ckpt.get("meta", {}).get("ticker_to_id", {})
@@ -599,7 +584,10 @@ class FinvyInference:
             )
 
         # ── Compute indicators ────────────────────────────────────────────
+        # Direction features run on the full history so OBV and rolling
+        # windows warm up the same way they did in training.
         hist = _add_indicators(hist)
+        hist = add_direction_features(hist)
 
         # Use the last SEQUENCE_LEN + 1 complete rows
         # (last row = prediction date, previous 30 = sequence window)
@@ -666,6 +654,11 @@ class FinvyInference:
         nifty_ret_20d = hist["nifty50"].rolling(20).sum()
         hist["relative_strength"] = (stock_ret_20d - nifty_ret_20d).fillna(0.0)
 
+        # ── Cross-ticker features (market_breadth, sector_momentum_rank) ──
+        breadth, sector_rank = self._cross_ticker_features(ticker, prediction_date)
+        hist.loc[prediction_date, "market_breadth"]       = breadth
+        hist.loc[prediction_date, "sector_momentum_rank"] = sector_rank
+
         # ── Zero-fill any still-missing feature columns ───────────────────
         for col in PRICE_FEATURES + TABULAR_FEATURES:
             if col not in hist.columns:
@@ -704,6 +697,47 @@ class FinvyInference:
         }
 
         return X_seq, X_tab, current_price, meta
+
+    def _cross_ticker_features(self, ticker: str, prediction_date: pd.Timestamp
+                               ) -> tuple[float, float]:
+        """
+        Same definitions as collect_train.main():
+          market_breadth       share of Nifty 50 stocks up on the previous trading day
+          sector_momentum_rank pct-rank of this stock's 5d return in its sector, scaled to [-1, 1]
+        Falls back to the training fill values (0.5, 0.0) if the download fails.
+        """
+        key = pd.Timestamp(prediction_date).tz_localize(None).normalize()
+        try:
+            closes = self._cross_cache.get(key)
+            if closes is None:
+                tickers = sorted(set(NIFTY_50_SECTORS) | {ticker})
+                start = (key - timedelta(days=30)).strftime("%Y-%m-%d")
+                end   = (key + timedelta(days=1)).strftime("%Y-%m-%d")
+                raw = yf.download(tickers, start=start, end=end,
+                                  progress=False, auto_adjust=False)
+                closes = raw["Close"] if isinstance(raw.columns, pd.MultiIndex) else raw[["Close"]]
+                closes.index = pd.to_datetime(closes.index).tz_localize(None).normalize()
+                closes = closes.loc[:key].dropna(how="all")
+                self._cross_cache = {key: closes}
+            if len(closes) < 7:
+                raise ValueError(f"only {len(closes)} rows of Nifty 50 closes")
+
+            ret_1d   = closes.pct_change(1, fill_method=None)
+            daily_up = (ret_1d > 0).mean(axis=1)
+            breadth  = float(daily_up.shift(1).iloc[-1])
+
+            ret_5d = closes.pct_change(5, fill_method=None).iloc[-1]
+            sector = NIFTY_50_SECTORS.get(ticker, "Unknown")
+            peers  = [t for t in ret_5d.index if NIFTY_50_SECTORS.get(t, "Unknown") == sector]
+            ranks  = ret_5d[peers].dropna().rank(pct=True)
+            sector_rank = float(ranks[ticker] * 2 - 1) if ticker in ranks else 0.0
+
+            if not np.isfinite(breadth):
+                breadth = 0.5
+            return breadth, sector_rank
+        except Exception as e:
+            log.warning(f"  [cross] Nifty 50 breadth/sector rank unavailable ({e}); using neutral values")
+            return 0.5, 0.0
 
     # ── Public: predict ───────────────────────────────────────────────────
 
@@ -785,6 +819,7 @@ class FinvyInference:
         ticker:           str,
         predicted_return: float,
         reward:           float,
+        direction:        float | None = None,
     ):
         """
         Records trader feedback for RLHF fine-tuning.
@@ -794,9 +829,8 @@ class FinvyInference:
         Args:
             ticker           : same ticker used in predict()
             predicted_return : the return that was predicted (q50 / 100)
-            reward           : +1.0 (prediction was useful/correct)
-                                    0.0 (neutral)
-                               -1.0 (prediction was wrong/harmful)
+            reward           : feedback weight (magnitude is used)
+            direction        : -1 too high, +1 too low, 0 fair
         """
         if ticker not in self._last_tensors:
             log.warning(
@@ -811,6 +845,8 @@ class FinvyInference:
             x_tab            = stored["x_tab"],
             predicted_return = predicted_return,
             reward           = reward,
+            direction        = direction,
+            ticker_id        = self.ticker_to_id.get(ticker, 0),
         )
 
         log.info(
@@ -830,12 +866,20 @@ class FinvyInference:
         if loss is not None:
             log.info(f"[RLHF] Fine-tune complete | loss={loss:.6f}")
             # Save updated model
+            # Keep tab_means/tab_stds and the training meta (ticker_to_id,
+            # uses_alpha); without them the reloaded model normalises wrongly.
+            meta = dict(self.ckpt_meta)
+            meta["rlhf_updated_at"] = datetime.now().isoformat()
+            tmp_path = f"{self.model_path}.tmp"
             torch.save({
                 "model_state":  self.model.state_dict(),
                 "model_config": self.model_cfg.__dict__,
-                "meta":         {"rlhf_updated_at": datetime.now().isoformat()},
+                "meta":         meta,
+                "tab_means":    self.tab_means,
+                "tab_stds":     self.tab_stds,
                 "saved_at":     datetime.now().isoformat(),
-            }, self.model_path)
+            }, tmp_path)
+            os.replace(tmp_path, self.model_path)
             log.info(f"[RLHF] Updated model saved → {self.model_path}")
         else:
             log.info(
