@@ -27,7 +27,7 @@ Ingestion starts in two ways:
 - automatically, as a FastAPI `BackgroundTask` after a portfolio analysis (`POST /api/portfolio/{email}/analyze/{id}`), and
 - explicitly, with `POST /api/rag/ingest/{ticker}`.
 
-Both call `_run_ingestion(ticker, risk)` in `main.py`:
+Both call `_run_ingestion(ticker, risk)` in `api/market.py`:
 
 [![Rag ingestion diagram](images/architecture/rag-ingestion.png)](images/architecture/rag-ingestion.svg)
 

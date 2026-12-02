@@ -16,7 +16,7 @@ def seeded_user(client):
     """Create a user + session via OTP flow, return (email, token)."""
     email = f"test_{secrets.token_hex(4)}@test.com"
     client.post("/api/auth/send-otp", json={"email": email})
-    from main import _otp_store
+    from api.security import _otp_store
     otp = _otp_store[email]["otp"]
     res = client.post("/api/auth/verify-otp", json={"email": email, "otp": otp})
     data = res.json()
@@ -57,7 +57,7 @@ def test_list_sessions(client, seeded_user):
 def test_revoke_other_session(client, seeded_user):
     email, token = seeded_user
     # Login again to create a second session
-    from main import _otp_store, _otp_send_log
+    from api.security import _otp_store, _otp_send_log
     _otp_send_log.clear()  # skip the 30 s resend cooldown
     client.post("/api/auth/send-otp", json={"email": email})
     otp = _otp_store[email]["otp"]
@@ -81,7 +81,7 @@ def test_revoke_other_session(client, seeded_user):
 def test_revoke_others(client, seeded_user):
     email, token = seeded_user
     # Create second session
-    from main import _otp_store, _otp_send_log
+    from api.security import _otp_store, _otp_send_log
     _otp_send_log.clear()  # skip the 30 s resend cooldown
     client.post("/api/auth/send-otp", json={"email": email})
     otp = _otp_store[email]["otp"]

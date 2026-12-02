@@ -6,7 +6,7 @@ Finvy uses three kinds of models:
 2. **FinBERT** (`ProsusAI/finbert`), which scores news headlines.
 3. **Gemini**, which scores user-supplied "insider" news, with a keyword fallback (see [Insider-news predictions](#insider-news-predictions)).
 
-All ML code lives in `backend/ml/`, plus `backend/ai_engine.py` and parts of `backend/main.py`.
+All ML code lives in `backend/ml/`, plus `backend/ai_engine.py` and the prediction helpers in `backend/api/market.py`.
 
 - [Pipeline overview](#pipeline-overview)
 - [Data collection](#data-collection)
@@ -181,7 +181,7 @@ The stock's `sentiment_score` is the mean over today's headlines. The label is `
 
 ## Risk metrics
 
-`compute_risk_metrics(ticker)` in `main.py`, from 90 days of daily data:
+`compute_risk_metrics(ticker)` in `api/market.py`, from 90 days of daily data:
 
 | Metric | Definition |
 |---|---|

@@ -15,7 +15,7 @@ def client():
 def seeded_user(client):
     email = f"test_{secrets.token_hex(4)}@test.com"
     client.post("/api/auth/send-otp", json={"email": email})
-    from main import _otp_store
+    from api.security import _otp_store
     otp = _otp_store[email]["otp"]
     res = client.post("/api/auth/verify-otp", json={"email": email, "otp": otp})
     data = res.json()

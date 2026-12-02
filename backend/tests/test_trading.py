@@ -27,7 +27,7 @@ class FakeHolding:
 
 
 def test_trigger_limit_buy():
-    from main import _evaluate_triggers
+    from api.trading import _evaluate_triggers
     f = FakeFactors(limit_buy_price=100.0)
     side, reason = _evaluate_triggers(f, price=95.0, rsi=50.0, holding=None)
     assert side == "buy"
@@ -35,7 +35,7 @@ def test_trigger_limit_buy():
 
 
 def test_trigger_limit_sell():
-    from main import _evaluate_triggers
+    from api.trading import _evaluate_triggers
     f = FakeFactors(limit_sell_price=200.0)
     h = FakeHolding(qty=10, buy_price=150.0)
     side, reason = _evaluate_triggers(f, price=210.0, rsi=50.0, holding=h)
@@ -44,14 +44,14 @@ def test_trigger_limit_sell():
 
 
 def test_trigger_rsi_buy():
-    from main import _evaluate_triggers
+    from api.trading import _evaluate_triggers
     f = FakeFactors(rsi_buy_below=30.0)
     side, reason = _evaluate_triggers(f, price=100.0, rsi=25.0, holding=None)
     assert side == "buy"
 
 
 def test_trigger_stop_loss():
-    from main import _evaluate_triggers
+    from api.trading import _evaluate_triggers
     f = FakeFactors(stop_loss_pct=5.0)
     h = FakeHolding(qty=10, buy_price=100.0)
     side, reason = _evaluate_triggers(f, price=93.0, rsi=50.0, holding=h)
@@ -60,7 +60,7 @@ def test_trigger_stop_loss():
 
 
 def test_trigger_take_profit():
-    from main import _evaluate_triggers
+    from api.trading import _evaluate_triggers
     f = FakeFactors(take_profit_pct=10.0)
     h = FakeHolding(qty=10, buy_price=100.0)
     side, reason = _evaluate_triggers(f, price=115.0, rsi=50.0, holding=h)
@@ -69,20 +69,20 @@ def test_trigger_take_profit():
 
 
 def test_trigger_no_fire():
-    from main import _evaluate_triggers
+    from api.trading import _evaluate_triggers
     f = FakeFactors(limit_buy_price=80.0, limit_sell_price=200.0)
     side, reason = _evaluate_triggers(f, price=100.0, rsi=50.0, holding=None)
     assert side is None
 
 
 def test_qty_fixed():
-    from main import _calculate_qty
+    from api.trading import _calculate_qty
     f = FakeFactors(fixed_qty=10)
     assert _calculate_qty(f, price=100.0, wallet=50000) == 10
 
 
 def test_qty_percentage():
-    from main import _calculate_qty
+    from api.trading import _calculate_qty
     f = FakeFactors(capital_mode="percentage", capital_pct=10.0)
     qty = _calculate_qty(f, price=150.0, wallet=100000)
     assert qty == math.floor((100000 * 10 / 100) / 150.0)
@@ -90,7 +90,7 @@ def test_qty_percentage():
 
 
 def test_qty_fixed_amount():
-    from main import _calculate_qty
+    from api.trading import _calculate_qty
     f = FakeFactors(capital_mode="fixed", capital_fixed=5000.0)
     qty = _calculate_qty(f, price=150.0, wallet=100000)
     assert qty == math.floor(5000 / 150.0)
@@ -98,6 +98,6 @@ def test_qty_fixed_amount():
 
 
 def test_qty_no_config():
-    from main import _calculate_qty
+    from api.trading import _calculate_qty
     f = FakeFactors()
     assert _calculate_qty(f, price=100.0, wallet=50000) == 0

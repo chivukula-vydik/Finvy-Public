@@ -11,7 +11,7 @@ def client():
 
 
 def _signup(client):
-    from main import _otp_store
+    from api.security import _otp_store
     email = f"guard_{secrets.token_hex(4)}@test.com"
     client.post("/api/auth/send-otp", json={"email": email})
     otp = _otp_store[email]["otp"]
@@ -38,7 +38,7 @@ def test_set_password_needs_otp_or_session(client):
 
 
 def test_passwords_are_hashed_and_legacy_rows_upgrade(client):
-    from main import SessionLocal, User
+    from api.db import SessionLocal, User
     email, _ = _signup(client)
     db = SessionLocal()
     user = db.query(User).filter(User.email == email).first()
@@ -48,7 +48,7 @@ def test_passwords_are_hashed_and_legacy_rows_upgrade(client):
     # plaintext is never compared directly ...
     assert client.post("/api/login", json={"email": email, "password": "legacyPlain1"}).status_code == 401
     # ... it is hashed by the startup migration, after which login works
-    from main import _hash_legacy_passwords, _login_fail_log
+    from api.security import _hash_legacy_passwords, _login_fail_log
     _hash_legacy_passwords()
     _login_fail_log.clear()
     db.refresh(user)
@@ -58,7 +58,7 @@ def test_passwords_are_hashed_and_legacy_rows_upgrade(client):
 
 
 def test_otp_locks_after_too_many_attempts(client):
-    from main import _otp_store
+    from api.security import _otp_store
     email = f"brute_{secrets.token_hex(4)}@test.com"
     client.post("/api/auth/send-otp", json={"email": email})
     for _ in range(5):

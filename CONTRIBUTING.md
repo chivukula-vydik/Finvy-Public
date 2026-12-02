@@ -47,7 +47,7 @@ cd ml && python -m pytest tests
 - **Security first.** Any route that reads or writes user data must use `get_current_user` or `require_owner` (see [docs/AUTH.md](docs/AUTH.md#authorization-rules)) and should have a test in `backend/tests/test_auth_guard.py`.
 - **Never commit secrets** or real user data. `.env`, `*.db` and `qdrant_storage/` are ignored. Keep it that way.
 - **No new `any` in TypeScript.** Existing ones are being paid down.
-- **Match the surrounding style.** Python follows the existing formatting in `main.py`. TypeScript follows the ESLint config.
+- **Match the surrounding style.** Python follows the existing formatting in `backend/api/`. New routes go in the matching `api/routes/` module. TypeScript follows the ESLint config.
 - **Update the docs** when behaviour, endpoints or environment variables change, including `.env.example` and the tables in `README.md`.
 - **Models:** do not commit datasets or fold checkpoints. If you retrain, update `models/training_report.json` and explain the change in the pull request.
 

@@ -14,7 +14,7 @@ def client():
 
 @pytest.fixture
 def user(client):
-    from main import _otp_store
+    from api.security import _otp_store
     email = f"sec_{secrets.token_hex(4)}@test.com"
     client.post("/api/auth/send-otp", json={"email": email})
     otp = _otp_store[email]["otp"]
@@ -27,19 +27,19 @@ def user(client):
 @pytest.mark.parametrize("raw", ["9876543210", "+919876543210", "91 98765 43210",
                                  "09876543210", "+91-98765-43210"])
 def test_phone_numbers_starting_with_9_are_kept(raw):
-    from main import _normalize_in_phone
+    from api.security import _normalize_in_phone
     assert _normalize_in_phone(raw) == "9876543210"
 
 
 @pytest.mark.parametrize("raw", ["12345", "1234567890", "98765432101234"])
 def test_invalid_phone_rejected(raw):
-    from main import _normalize_in_phone
+    from api.security import _normalize_in_phone
     with pytest.raises(HTTPException):
         _normalize_in_phone(raw)
 
 
 def test_send_otp_cooldown_and_cap(client):
-    from main import _otp_send_log
+    from api.security import _otp_send_log
     email = f"rl_{secrets.token_hex(4)}@test.com"
     assert client.post("/api/auth/send-otp", json={"email": email}).status_code == 200
     assert client.post("/api/auth/send-otp", json={"email": email}).status_code == 429
@@ -51,7 +51,7 @@ def test_send_otp_cooldown_and_cap(client):
 
 
 def test_resending_does_not_reset_guess_budget(client):
-    from main import _otp_store, _otp_send_log
+    from api.security import _otp_store, _otp_send_log
     email = f"bf_{secrets.token_hex(4)}@test.com"
     blocked = False
     for _ in range(5):
@@ -87,9 +87,9 @@ def test_cost_endpoints_need_auth(client, method, path, body):
 
 
 def test_rlhf_weight_is_server_side(client, user, monkeypatch):
-    import main
+    import requests
     sent = {}
-    monkeypatch.setattr(main.req_lib, "post", lambda url, json, timeout: sent.update(json))
+    monkeypatch.setattr(requests, "post", lambda url, json, timeout: sent.update(json))
     _, token = user
     res = client.post("/api/rlhf", headers={"Authorization": f"Bearer {token}"},
                       json={"ticker": "TCS.NS", "user_feedback": "TOO_LOW",
@@ -100,9 +100,9 @@ def test_rlhf_weight_is_server_side(client, user, monkeypatch):
 
 
 def test_rlhf_fair_is_accepted(client, user, monkeypatch):
-    import main
+    import requests
     sent = {}
-    monkeypatch.setattr(main.req_lib, "post", lambda url, json, timeout: sent.update(json))
+    monkeypatch.setattr(requests, "post", lambda url, json, timeout: sent.update(json))
     _, token = user
     res = client.post("/api/rlhf", headers={"Authorization": f"Bearer {token}"},
                       json={"ticker": "TCS.NS", "user_feedback": "FAIR"})
@@ -111,7 +111,8 @@ def test_rlhf_fair_is_accepted(client, user, monkeypatch):
 
 def test_idle_session_expires(client, user):
     import hashlib
-    from main import SessionLocal, SessionModel, SESSION_IDLE_TTL
+    from api.db import SessionLocal, SessionModel
+    from api.security import SESSION_IDLE_TTL
     _, token = user
     db = SessionLocal()
     s = db.query(SessionModel).filter(
@@ -134,7 +135,7 @@ def test_manual_trade_rejects_nonpositive_price(client, user):
 
 
 def test_mark_phone_verified_requires_real_otp(client, user):
-    from main import _phone_otp_store
+    from api.security import _phone_otp_store
     email, token = user
     h = {"Authorization": f"Bearer {token}"}
     body = {"email": email, "phone": "+919876500001"}
@@ -150,7 +151,7 @@ def test_mark_phone_verified_requires_real_otp(client, user):
 
 
 def test_login_locks_after_repeated_failures(client, user):
-    from main import _login_fail_log
+    from api.security import _login_fail_log
     email, _ = user
     _login_fail_log.clear()
     codes = [client.post("/api/login", json={"email": email, "password": "wrong-pass"}).status_code
@@ -163,16 +164,17 @@ def test_login_locks_after_repeated_failures(client, user):
 
 
 def test_legacy_plaintext_passwords_are_hashed_and_never_compared():
-    import main
-    db = main.SessionLocal()
+    from api.db import SessionLocal, User
+    from api.security import _hash_legacy_passwords, _verify_password
+    db = SessionLocal()
     email = f"legacy_{secrets.token_hex(4)}@test.com"
-    db.add(main.User(email=email, password="plain-old-pw"))
+    db.add(User(email=email, password="plain-old-pw"))
     db.commit()
     db.close()
-    main._hash_legacy_passwords()
-    db = main.SessionLocal()
-    u = db.query(main.User).filter(main.User.email == email).first()
+    _hash_legacy_passwords()
+    db = SessionLocal()
+    u = db.query(User).filter(User.email == email).first()
     assert u.password.startswith("pbkdf2_sha256$")
-    assert main._verify_password("plain-old-pw", u.password)
+    assert _verify_password("plain-old-pw", u.password)
     db.close()
-    assert not main._verify_password("plain-old-pw", "plain-old-pw")
+    assert not _verify_password("plain-old-pw", "plain-old-pw")

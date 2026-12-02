@@ -29,7 +29,7 @@ nginx is the only component with a published port. The backend, the AI engine an
 | Service | Code | Owns | Talks to |
 |---|---|---|---|
 | **frontend** | `src/`, `nginx.conf`, `Dockerfile.frontend` | UI state, the session token in `localStorage`, routing (`/home`, `/profile/...`), market-hours polling | backend only, through `/api` |
-| **backend** | `backend/main.py`, `backend/rag/` | Users, sessions, profiles, settings, holdings, orders, wallet, watchlist, trading factors. Business rules, auth checks, the order bot, RAG ingestion and chat, the agent | SQLite, ai-engine, Qdrant, Gemini, Yahoo Finance, NewsAPI, Google OAuth, SMTP, Fast2SMS |
+| **backend** | `backend/main.py`, `backend/api/`, `backend/rag/` | Users, sessions, profiles, settings, holdings, orders, wallet, watchlist, trading factors. Business rules, auth checks, the order bot, RAG ingestion and chat, the agent | SQLite, ai-engine, Qdrant, Gemini, Yahoo Finance, NewsAPI, Google OAuth, SMTP, Fast2SMS |
 | **ai-engine** | `backend/ai_engine.py`, `backend/ml/` | Heavy models (FinBERT, FinvyModel inference), news fetching and scoring, fundamentals, CPI, the RLHF buffer | Yahoo Finance, NewsAPI, NSE and RBI pages |
 | **qdrant** | `qdrant/qdrant` image | Vector storage for RAG chunks | (none) |
 
@@ -69,7 +69,7 @@ Immediate trades work the same way, through `/api/portfolio/{email}/buy-more` an
 
 ### (b) A conditional order triggering
 
-The order bot is a daemon thread started when `main.py` is imported (`_check_and_execute_orders`). It sleeps 120 seconds between passes and skips Saturdays and Sundays (IST). APScheduler appears in older requirement files but is not used.
+The order bot is a daemon thread started when `main.py` is imported (`api/trading.py: _check_and_execute_orders`). It sleeps 120 seconds between passes and skips Saturdays and Sundays (IST). APScheduler appears in older requirement files but is not used.
 
 Each pass has two parts:
 

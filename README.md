@@ -335,7 +335,16 @@ Routes marked 🔒 need an `Authorization: Bearer <session token>` header. Route
 ```text
 finvy-public/
 ├── backend/
-│   ├── main.py                    # FastAPI app: models, auth, portfolio, orders, order bot, RAG and agent routes
+│   ├── main.py                    # FastAPI app: wires routers, starts the order bot
+│   ├── api/
+│   │   ├── config.py              # Environment and service URLs
+│   │   ├── db.py                  # SQLAlchemy models, migrations, get_db
+│   │   ├── security.py            # Sessions, OTP, password hashing, rate limits
+│   │   ├── market.py              # Prices, risk metrics, prediction helpers
+│   │   ├── trading.py             # Order bot and wallet ledger
+│   │   ├── schemas.py             # Request bodies
+│   │   ├── integrations.py        # Optional RAG / agent imports
+│   │   └── routes/                # auth, market, portfolio, ai, orders, trading_config, watchlist
 │   ├── ai_engine.py               # Flask AI engine: FinBERT, news, fundamentals, CPI, LSTM inference, RLHF hook
 │   ├── rag/
 │   │   ├── article_scraper.py     # NewsAPI, Yahoo Finance and analyst-view scraping

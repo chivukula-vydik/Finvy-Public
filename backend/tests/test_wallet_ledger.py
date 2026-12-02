@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture
 def ctx():
-    from main import app, _otp_store
+    from main import app
+    from api.security import _otp_store
     client = TestClient(app)
     email = f"wallet_{secrets.token_hex(4)}@test.com"
     client.post("/api/auth/send-otp", json={"email": email})
@@ -21,7 +22,7 @@ def ctx():
 
 
 def _state(email, ticker="TCS.NS"):
-    from main import SessionLocal, Stock, TradingConfig, User
+    from api.db import SessionLocal, Stock, TradingConfig, User
     db = SessionLocal()
     try:
         user = db.query(User).filter(User.email == email).first()
@@ -33,12 +34,13 @@ def _state(email, ticker="TCS.NS"):
 
 
 def _bot(fn, email, *args):
-    import main
-    db = main.SessionLocal()
+    from api import trading
+    from api.db import SessionLocal, TradingConfig, User
+    db = SessionLocal()
     try:
-        user = db.query(main.User).filter(main.User.email == email).first()
-        tc = db.query(main.TradingConfig).filter(main.TradingConfig.user_id == user.id).first()
-        return getattr(main, fn)(db, tc, *args)
+        user = db.query(User).filter(User.email == email).first()
+        tc = db.query(TradingConfig).filter(TradingConfig.user_id == user.id).first()
+        return getattr(trading, fn)(db, tc, *args)
     finally:
         db.close()
 
@@ -68,7 +70,7 @@ def test_wallet_funded_shares_are_credited_on_any_sell(ctx):
 
 
 def test_bot_buy_rejected_when_wallet_short(ctx):
-    import main
+    from api.trading import InsufficientFunds
     _, email, _ = ctx
-    with pytest.raises(main.InsufficientFunds):
+    with pytest.raises(InsufficientFunds):
         _bot("_execute_buy_atomic", email, "TCS.NS", 1000, 100.0)

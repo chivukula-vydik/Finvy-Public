@@ -40,8 +40,9 @@ JSON:"""
 
 
 def agent_chat(ticker: str, email: str, query: str, history: list[dict] = None) -> dict:
-    from main import (User, Stock, ConditionalOrder, TradingConfig, get_live_price,
-                      _buy_into_holding, _sell_from_holding)
+    from api.db import User, Stock, ConditionalOrder, TradingConfig
+    from api.market import get_live_price
+    from api.trading import _buy_into_holding, _sell_from_holding
     from datetime import datetime, timezone
 
     history = history or []
