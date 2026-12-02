@@ -34,7 +34,7 @@ These are known and tracked. Reports that only restate them are welcome as pull 
 |---|---|
 | Sessions | Tokens expire after 30 idle days (`SESSION_IDLE_DAYS`) and are stored in `localStorage` |
 | OAuth | The session token is passed to the frontend in the redirect URL query string |
-| Rate limiting | OTP send and verify are limited per email or phone; password login and RAG routes are not |
+| Rate limiting | OTP and password login are limited per account (and login per IP) in process memory; RAG routes only require a session |
 | OTP state | Kept in process memory |
 | Model files | `torch.load(..., weights_only=False)` is used on the bundled checkpoints. Only load checkpoints you trust |
 | Transport | The Compose stack serves plain HTTP. Put TLS in front for any non-local use ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#production-notes)) |

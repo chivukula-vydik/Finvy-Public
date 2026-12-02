@@ -715,6 +715,25 @@ def _record_otp_failure(key: str) -> None:
         _recent(_otp_fail_log, key).append(datetime.now(timezone.utc))
 
 
+_LOGIN_FAIL_LIMIT_EMAIL = 10   # failed logins per account per window
+_LOGIN_FAIL_LIMIT_IP    = 50   # failed logins per client IP per window
+_login_fail_log: dict[str, list[datetime]] = {}
+
+
+def _check_login_allowed(email_key: str, ip_key: str) -> None:
+    with _otp_lock:
+        if (len(_recent(_login_fail_log, email_key)) >= _LOGIN_FAIL_LIMIT_EMAIL
+                or len(_recent(_login_fail_log, ip_key)) >= _LOGIN_FAIL_LIMIT_IP):
+            raise HTTPException(429, "Too many failed sign-in attempts. Try again later or sign in with a one-time code.")
+
+
+def _record_login_failure(email_key: str, ip_key: str) -> None:
+    now = datetime.now(timezone.utc)
+    with _otp_lock:
+        _recent(_login_fail_log, email_key).append(now)
+        _recent(_login_fail_log, ip_key).append(now)
+
+
 def _normalize_in_phone(raw: str) -> str:
     """'+91 98765-43210', '919876543210', '09876543210' -> '9876543210'."""
     digits = "".join(ch for ch in raw if ch.isdigit())
@@ -848,8 +867,27 @@ def _verify_password(password: str, stored: "str | None") -> bool:
         _, iters, salt, digest = stored.split("$")
         calc = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), int(iters)).hex()
         return hmac.compare_digest(calc, digest)
-    # ponytail: legacy plaintext rows from older databases; login rehashes them on success
-    return hmac.compare_digest(password.encode(), stored.encode())
+    return False  # legacy plaintext rows are hashed at startup; anything else is invalid
+
+
+def _hash_legacy_passwords() -> None:
+    """Older databases stored plaintext passwords. Hash them once at startup
+    so the login path never has to compare plaintext."""
+    db = SessionLocal()
+    try:
+        legacy = db.query(User).filter(
+            User.password.isnot(None), ~User.password.startswith("pbkdf2_sha256$")
+        ).all()
+        for u in legacy:
+            u.password = _hash_password(u.password)
+        if legacy:
+            db.commit()
+            print(f"[Migration] Hashed {len(legacy)} legacy plaintext password(s)")
+    finally:
+        db.close()
+
+
+_hash_legacy_passwords()
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1839,16 +1877,18 @@ def get_buy_sell_pressure(ticker: str):
 
 @app.post("/api/login")
 def login(user: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    email_key = f"login:{user.email.strip().lower()}"
+    ip_key    = f"login-ip:{request.client.host if request.client else ''}"
+    _check_login_allowed(email_key, ip_key)
     db_user = db.query(User).filter(User.email == user.email).first()
     if not db_user:
+        _record_login_failure(email_key, ip_key)
         raise HTTPException(401, "Invalid credentials")
     if db_user.password is None:
         raise HTTPException(401, "This account uses Google Sign-In.")
     if not _verify_password(user.password, db_user.password):
+        _record_login_failure(email_key, ip_key)
         raise HTTPException(401, "Invalid credentials")
-    if not db_user.password.startswith("pbkdf2_sha256$"):
-        db_user.password = _hash_password(user.password)
-        db.commit()
     token = _create_session(db_user.id, request, db)
     _ensure_settings(db_user.id, db)
     return {

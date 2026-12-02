@@ -147,3 +147,32 @@ def test_mark_phone_verified_requires_real_otp(client, user):
     assert client.post("/api/auth/profile/verify-phone", headers=h, json=body).status_code == 200
     # one-shot: the same verification can't be replayed
     assert client.post("/api/auth/profile/verify-phone", headers=h, json=body).status_code == 403
+
+
+def test_login_locks_after_repeated_failures(client, user):
+    from main import _login_fail_log
+    email, _ = user
+    _login_fail_log.clear()
+    codes = [client.post("/api/login", json={"email": email, "password": "wrong-pass"}).status_code
+             for _ in range(11)]
+    assert codes[:10] == [401] * 10 and codes[10] == 429
+    # correct password is also refused while locked
+    assert client.post("/api/login", json={"email": email, "password": "Test1234!"}).status_code == 429
+    _login_fail_log.clear()
+    assert client.post("/api/login", json={"email": email, "password": "Test1234!"}).status_code == 200
+
+
+def test_legacy_plaintext_passwords_are_hashed_and_never_compared():
+    import main
+    db = main.SessionLocal()
+    email = f"legacy_{secrets.token_hex(4)}@test.com"
+    db.add(main.User(email=email, password="plain-old-pw"))
+    db.commit()
+    db.close()
+    main._hash_legacy_passwords()
+    db = main.SessionLocal()
+    u = db.query(main.User).filter(main.User.email == email).first()
+    assert u.password.startswith("pbkdf2_sha256$")
+    assert main._verify_password("plain-old-pw", u.password)
+    db.close()
+    assert not main._verify_password("plain-old-pw", "plain-old-pw")

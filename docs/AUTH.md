@@ -33,7 +33,8 @@ On page load the frontend reads `finvy_session_token` from `localStorage`, sets 
 ## Email and password
 
 - **Hashing:** PBKDF2-HMAC-SHA256 from the Python standard library, 600,000 iterations, a 16-byte random salt, stored as `pbkdf2_sha256$<iterations>$<salt>$<hash>`, compared in constant time.
-- **Legacy rows:** databases from earlier versions stored plain text. `/api/login` still accepts those once and immediately rewrites them as hashes.
+- **Legacy rows:** databases from earlier versions stored plain text. They are hashed once at startup (`_hash_legacy_passwords`); `_verify_password` only ever compares PBKDF2 hashes.
+- **Lockout:** 10 failed logins per account or 50 per client IP within an hour return 429. Users can still sign in with an email code.
 - **Minimum length:** 8 characters (enforced in `set-password` and the UI).
 - Google-only accounts (`password = NULL`) get "This account uses Google Sign-In."
 
@@ -89,7 +90,7 @@ These rules are covered by `backend/tests/test_auth_guard.py` and `test_sessions
 Known gaps worth fixing before any real deployment (also listed in [SECURITY.md](../SECURITY.md)):
 
 - **The OAuth token is passed in the redirect URL query.** It is cleared from the address bar straight away, but may still land in browser history or proxy logs. A short-lived one-time code exchanged by `POST` would be better.
-- **OTP limits are per email or phone, in memory.** Each code allows 5 wrong guesses; on top of that a key can request 5 codes an hour (30 s apart) and is blocked from new codes after 10 wrong guesses in an hour, so re-sending does not reset the guess budget. Password login itself is not rate limited yet; add `limit_req` in nginx ([DEPLOYMENT.md](DEPLOYMENT.md)).
+- **OTP limits are per email or phone, in memory.** Each code allows 5 wrong guesses; on top of that a key can request 5 codes an hour (30 s apart) and is blocked from new codes after 10 wrong guesses in an hour, so re-sending does not reset the guess budget. Password login has its own per-account and per-IP failure limits (see above). All limits are per process; behind several workers, add `limit_req` in nginx ([DEPLOYMENT.md](DEPLOYMENT.md)).
 - **OTP state is in memory**, which breaks with several API workers.
 - **Tokens live in `localStorage`**, so an XSS bug could read them. HttpOnly cookies would be stronger.
 - The RAG and RLHF endpoints now require a session, but any signed-in user can still spend Gemini quota. Add per-user limits before exposing the app publicly.

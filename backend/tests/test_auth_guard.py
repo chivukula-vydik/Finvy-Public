@@ -45,9 +45,15 @@ def test_passwords_are_hashed_and_legacy_rows_upgrade(client):
     assert user.password.startswith("pbkdf2_sha256$")
     user.password = "legacyPlain1"  # simulate a row written before hashing existed
     db.commit()
-    assert client.post("/api/login", json={"email": email, "password": "legacyPlain1"}).status_code == 200
+    # plaintext is never compared directly ...
+    assert client.post("/api/login", json={"email": email, "password": "legacyPlain1"}).status_code == 401
+    # ... it is hashed by the startup migration, after which login works
+    from main import _hash_legacy_passwords, _login_fail_log
+    _hash_legacy_passwords()
+    _login_fail_log.clear()
     db.refresh(user)
     assert user.password.startswith("pbkdf2_sha256$")
+    assert client.post("/api/login", json={"email": email, "password": "legacyPlain1"}).status_code == 200
     db.close()
 
 
