@@ -46,4 +46,23 @@ jobs:
       - name: Run API tests
         env:
           DATABASE_URL: sqlite:///./ci.db
-        run: python -m pytest tests/test_auth_guard.py tests/test_sessions.py tests/test_settings.py tests/test_trading.py -q
+        run: python -m pytest tests/test_auth_guard.py tests/test_sessions.py tests/test_settings.py tests/test_trading.py tests/test_security_fixes.py -q
+
+  model:
+    name: Model (checkpoint + inference tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "backend/FINVY MODEL 2.0 - Copy"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU PyTorch and model dependencies
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install numpy pandas yfinance requests pytest
+      - name: Run model tests (loads finvy_final.pt and runs predict end to end)
+        run: python -m pytest tests -q
