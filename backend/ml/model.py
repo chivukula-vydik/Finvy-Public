@@ -829,12 +829,14 @@ class RLHFFineTuner:
         if len(self.buffer) < min_samples or not items:
             return None
 
-        x_seq = torch.cat([it["x_seq"] for it in items], dim=0)
-        x_tab = torch.cat([it["x_tab"] for it in items], dim=0)
-        tid   = torch.tensor([int(it.get("ticker_id", 0)) for it in items], dtype=torch.long)
-        dirs  = torch.tensor([float(it["direction"]) for it in items], dtype=torch.float32)
+        # Buffered tensors are kept on CPU; the model may live on CUDA.
+        dev   = next(self.model.parameters()).device
+        x_seq = torch.cat([it["x_seq"] for it in items], dim=0).to(dev)
+        x_tab = torch.cat([it["x_tab"] for it in items], dim=0).to(dev)
+        tid   = torch.tensor([int(it.get("ticker_id", 0)) for it in items], dtype=torch.long, device=dev)
+        dirs  = torch.tensor([float(it["direction"]) for it in items], dtype=torch.float32, device=dev)
         wts   = torch.tensor([max(0.05, abs(float(it["reward"]))) for it in items],
-                             dtype=torch.float32)
+                             dtype=torch.float32, device=dev)
 
         q50 = self.model.fusion.q50_idx
         self.model.eval()

@@ -82,9 +82,9 @@ def test_cross_ticker_features_in_range(engine):
 
 def test_rlhf_update_moves_median_and_keeps_norm_stats(engine, tmp_path):
     engine.predict("TCS.NS")
-    x_seq = engine._last_tensors["TCS.NS"]["x_seq"]
-    x_tab = engine._last_tensors["TCS.NS"]["x_tab"]
-    tid = torch.tensor([engine.ticker_to_id.get("TCS.NS", 0)])
+    x_seq = engine._last_tensors["TCS.NS"]["x_seq"].to(engine.device)
+    x_tab = engine._last_tensors["TCS.NS"]["x_tab"].to(engine.device)
+    tid = torch.tensor([engine.ticker_to_id.get("TCS.NS", 0)], device=engine.device)
     q50 = engine.model.fusion.q50_idx
     with torch.no_grad():
         before = engine.model(x_seq, x_tab, ticker_id=tid)[0][0, q50].item()
