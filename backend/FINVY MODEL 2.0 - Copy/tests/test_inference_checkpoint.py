@@ -103,3 +103,15 @@ def test_rlhf_update_moves_median_and_keeps_norm_stats(engine, tmp_path):
     saved = torch.load(model_copy, map_location="cpu", weights_only=False)
     assert len(saved["tab_means"]) == engine.model_cfg.n_tabular_features
     assert saved["meta"].get("ticker_to_id"), "ticker map must survive an RLHF save"
+
+
+def test_conformal_offsets_loaded_and_narrow_bands(engine):
+    assert engine.interval_offsets, "models/conformal.json should be picked up"
+    calibrated = engine.predict("TCS.NS")
+    offsets, engine.interval_offsets = engine.interval_offsets, None
+    torch.manual_seed(0)
+    raw = engine.predict("TCS.NS")
+    engine.interval_offsets = offsets
+    for h in ("1d", "5d"):
+        if offsets[h[:-1]] < 0:
+            assert calibrated[h]["interval_width_pct"] <= raw[h]["interval_width_pct"] + 1e-6

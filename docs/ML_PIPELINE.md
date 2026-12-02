@@ -19,6 +19,7 @@ All ML code lives in `backend/FINVY MODEL 2.0 - Copy/` (the folder name is kept 
 - [FinBERT sentiment](#finbert-sentiment)
 - [Risk metrics](#risk-metrics)
 - [Insider-news predictions](#insider-news-predictions)
+- [Calibrated bands](#calibrated-bands)
 - [Online RLHF loop](#online-rlhf-loop)
 - [Reproducing training](#reproducing-training)
 - [Known issues](#known-issues)
@@ -198,6 +199,28 @@ The stock's `sentiment_score` is the mean over today's headlines. The label is `
 
 1. `_score_text_with_finbert` (despite its name) asks **Gemini 2.5 Flash** for `{label, score, confidence}`. If that fails, it falls back to a keyword heuristic.
 2. `_run_model_prediction` calls the AI engine's `/api/insider-predict`, which runs `FinvyInference.predict(ticker, user_news, user_weight)` on live features with the trained checkpoint. If the engine is unavailable, the backend uses a closed-form fallback: `adjustment = sentiment × weight × e^(-0.05·h)`, capped at ±40%, and returns `model_available: false`.
+
+## Calibrated bands
+
+The trained q10 to q90 bands were too wide: on the held-out test split they covered 83.8% (EOD) and 87.9% (1 week) of outcomes, not the nominal 80%. `calibrate.py` applies split-conformal quantile regression (CQR): on a calibration set it computes the score `max(q10 - y, y - q90)` and takes its finite-sample-corrected 80th percentile as one additive offset per horizon. The calibration set is the final model's validation block, with the last 20 rows per ticker dropped so 5d and 20d targets don't overlap the test period. Predictions use the same 20-pass MC-dropout averaging as the app. A negative offset shrinks the band, and it never moves past q25 or q75.
+
+Results on the untouched test split (3,312 samples, `models/conformal.json`):
+
+| Horizon | Coverage before | Coverage after | Avg width (alpha units) |
+|---|---|---|---|
+| EOD | 83.8% | 79.3% | 2.77 → 2.43 (−12%) |
+| 1 week | 87.9% | 79.0% | 7.48 → 5.81 (−22%) |
+| 20 days | 87.8% | 82.5% | 11.77 → 11.37 (limited by the quartile floor) |
+
+With MC-dropout averaging, test direction accuracy is 53.0% (EOD) and 55.2% (1 week). That is a weak signal, so the base case should not be read as a forecast on its own.
+
+`Inference.py` loads `conformal.json` when its `checkpoint` field matches the loaded file. Rerun the script after retraining:
+
+```bash
+python calibrate.py --csv data/processed/nifty50_master_dataset.csv
+```
+
+RLHF updates change the fusion head in place, so the offsets drift slowly after many updates. Recalibrate after large batches of feedback.
 
 ## Online RLHF loop
 

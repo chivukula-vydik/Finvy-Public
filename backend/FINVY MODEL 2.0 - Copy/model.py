@@ -589,6 +589,7 @@ class FinvyModel(nn.Module):
         ticker_id:          Optional[int] = None,
         rolling_alpha_vol:  float = 0.01,
         nifty_expected_return: float = 0.0,
+        interval_offsets:   Optional[dict] = None,
     ) -> dict:
         """
         Human-readable inference output.
@@ -651,6 +652,12 @@ class FinvyModel(nn.Module):
             ).mean(dim=0)[0]   # (Q,) for batch=1
 
             q10, q25, q50, q75, q90 = [float(avg_q[i]) for i in range(5)]
+
+            # Split-conformal correction from calibrate.py (model units):
+            # shift the outer band, never past the inner quartiles.
+            if interval_offsets and h_str in interval_offsets:
+                off = float(interval_offsets[h_str])
+                q10, q90 = min(q10 - off, q25), max(q90 + off, q75)
 
             # Direction head probability (average across MC passes)
             avg_dir = torch.stack(

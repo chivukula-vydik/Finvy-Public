@@ -69,7 +69,7 @@ Finvy is a web app for practising trading on Indian equities (NSE and BSE ticker
 | **Virtual wallet** | Set a starting balance in a setup wizard. Trades made by the agent and the background order bot debit and credit this wallet. |
 | **Conditional orders** | `stop_loss`, `target_sell` and `limit_buy` orders, including one-cancels-the-other (OCO) brackets. A background worker checks them every 120 seconds and fills them at the live price. |
 | **Rule-based auto-trading** | Per-ticker factors (RSI thresholds, limit prices, take-profit and stop-loss percentages, minimum AI confidence, position sizing by fixed quantity, fixed amount or wallet percentage) that the order bot acts on, plus a weekly review prompt. |
-| **Price ranges** | A PyTorch LSTM and Transformer model outputs 10th to 90th percentile returns for 1, 5 and 20 trading days, averaged over 20 Monte Carlo dropout passes. See [Known limitations](#known-limitations). |
+| **Price ranges** | A PyTorch LSTM and Transformer model outputs 10th to 90th percentile returns, averaged over 20 Monte Carlo dropout passes. The app shows EOD and 1-week ranges; the 80% bands are split-conformal calibrated (79% test coverage). A 20-day head is trained but not displayed. See [Known limitations](#known-limitations). |
 | **News sentiment** | FinBERT (`ProsusAI/finbert`) scores each headline. The scores feed the stock card, the summary and the RAG context. |
 | **"What do you know?" predictions** | Type in a piece of news you know about. Gemini scores its sentiment, with a keyword fallback, and Finvy shows how it might move the price. |
 | **RAG news chat** | Per-ticker chat over freshly scraped articles, analyst views, technicals and macro context. Retrieval is hybrid (dense vectors plus BM25), Gemini writes the answer, and the sources are cited. |
@@ -397,7 +397,7 @@ finvy-public/
 
 Finvy is a learning project. Read these before relying on any output:
 
-- **Direction is close to a coin flip.** On the held-out test fold, direction accuracy is 52.8% for EOD and 51.8% for 1 week. Treat the base case as weak; the useful output is the range. The 80% bands cover 84.6% (EOD) and 88.7% (1 week) of outcomes, so they run slightly wide. See [docs/ML_PIPELINE.md](docs/ML_PIPELINE.md).
+- **Direction is a weak signal.** On the held-out test split, direction accuracy is 53.0% for EOD and 55.2% for 1 week. Treat the base case as weak; the useful output is the range. The 80% bands are conformally calibrated and cover 79.3% (EOD) and 79.0% (1 week) of test outcomes. See [docs/ML_PIPELINE.md](docs/ML_PIPELINE.md#calibrated-bands).
 - **Breadth and sector-rank inputs fall back to neutral values** (0.5 and 0) if the Nifty 50 download for them fails; the AI engine logs a warning when this happens.
 - **The order bot runs inside the API process**, checks every 120 seconds on weekdays, and ignores exchange hours and holidays.
 - **SQLite and a single API process** mean this is not built for many concurrent users.

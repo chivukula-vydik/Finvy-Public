@@ -1,0 +1,53 @@
+{
+  "coverage_target": 0.8,
+  "units": "alpha_norm",
+  "checkpoint": "finvy_final.pt",
+  "saved_at": "2026-12-02T15:43:48.782247",
+  "mc_passes": 20,
+  "offsets": {
+    "1": -0.172642,
+    "5": -0.836565,
+    "20": -0.198262
+  },
+  "report": {
+    "1": {
+      "n_cal": 3504,
+      "n_test": 3312,
+      "test_before": {
+        "coverage": 0.8379,
+        "avg_width": 2.7719
+      },
+      "test_after": {
+        "coverage": 0.7935,
+        "avg_width": 2.4266
+      },
+      "test_dir_accuracy": 0.5299
+    },
+    "5": {
+      "n_cal": 3504,
+      "n_test": 3120,
+      "test_before": {
+        "coverage": 0.8788,
+        "avg_width": 7.4832
+      },
+      "test_after": {
+        "coverage": 0.7897,
+        "avg_width": 5.81
+      },
+      "test_dir_accuracy": 0.5519
+    },
+    "20": {
+      "n_cal": 3504,
+      "n_test": 2400,
+      "test_before": {
+        "coverage": 0.8779,
+        "avg_width": 11.7666
+      },
+      "test_after": {
+        "coverage": 0.825,
+        "avg_width": 11.3701
+      },
+      "test_dir_accuracy": 0.5621
+    }
+  }
+}

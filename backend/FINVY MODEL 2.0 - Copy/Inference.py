@@ -32,6 +32,7 @@ Usage:
 """
 
 import argparse
+import json
 import logging
 import os
 import random
@@ -456,6 +457,17 @@ class FinvyInference:
             self.ticker_to_id = ckpt.get("ticker_to_id", {})
         self.uses_alpha = ckpt.get("meta", {}).get("uses_alpha", False)
 
+        # Conformal band offsets written by calibrate.py for this checkpoint
+        self.interval_offsets = None
+        conf_path = path.parent / "conformal.json"
+        if conf_path.exists():
+            conf = json.loads(conf_path.read_text())
+            if conf.get("checkpoint") == path.name:
+                self.interval_offsets = conf.get("offsets")
+                log.info(f"  conformal offsets : {self.interval_offsets}")
+            else:
+                log.warning(f"  {conf_path.name} is for {conf.get('checkpoint')}, not {path.name}; bands uncalibrated")
+
         log.info(f"Model loaded from {path}")
         log.info(f"  n_price_features  : {self.model_cfg.n_price_features}")
         log.info(f"  n_tabular_features: {self.model_cfg.n_tabular_features}")
@@ -799,6 +811,7 @@ class FinvyInference:
             user_weight    = user_weight if user_news else 0.0,
             ticker_id      = ticker_id_int,
             rolling_alpha_vol = meta.get("rolling_alpha_vol", 0.01),
+            interval_offsets  = self.interval_offsets,
         )
 
         # Attach metadata to result
