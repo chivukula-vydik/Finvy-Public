@@ -367,7 +367,11 @@ finvy-public/
 │   ├── requirements.txt           # Backend (FastAPI) dependencies
 │   └── requirementsml.txt         # AI engine (Flask + ML) dependencies
 ├── src/
-│   ├── App.tsx                    # Dashboard, portfolio, watchlist, orders, chat and wizards
+│   ├── App.tsx                    # App shell: auth state, dashboard layout, data loading
+│   ├── components/                # Portfolio and watchlist cards, stock detail, agent chat, orders, setup wizards
+│   ├── theme.ts                   # Theme injection and style tokens
+│   ├── types.ts                   # Shared data types
+│   ├── hooks.ts                   # useCooldownTimer, usePortfolio
 │   ├── OnboardingFlow.tsx         # Login, sign-up, OTP, Google OAuth and profile steps
 │   ├── Profilemodal.tsx           # Profile, sessions, settings and account deletion
 │   ├── Marketoverview.tsx         # Top gainers and losers
