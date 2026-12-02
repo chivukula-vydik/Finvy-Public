@@ -92,8 +92,7 @@ Finvy is a web app for practising trading on Indian equities (NSE and BSE ticker
 <td width="50%" align="center"><b>Watchlist and market overview</b>: RSI, quick analysis, top Nifty 50 gainers and losers<br/><img src="docs/images/screenshots/watchlist.png" alt="Watchlist and market overview" /></td>
 </tr>
 <tr>
-<td width="50%" align="center"><b>Landing page</b><br/><img src="docs/images/screenshots/landing.png" alt="Landing page" /></td>
-<td width="50%" align="center"><b>Mobile (installable PWA)</b><br/><img src="docs/images/screenshots/mobile.png" alt="Mobile view" width="260" /></td>
+<td colspan="2" align="center"><b>Landing page</b><br/><img src="docs/images/screenshots/landing.png" alt="Landing page" /></td>
 </tr>
 </table>
 
