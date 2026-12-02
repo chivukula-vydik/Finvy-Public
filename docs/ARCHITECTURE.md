@@ -114,7 +114,6 @@ Ingestion (scrape, chunk, embed, upsert) is covered in [RAG_AND_AGENT.md](RAG_AN
 
 ## Known limitations
 
-- **Live LSTM predictions currently fall back.** See [ML_PIPELINE.md](ML_PIPELINE.md#known-issues): live feature building produces 23 tabular features while the checkpoint expects 31.
 - **The order bot ignores market hours and NSE holidays.** It only skips weekends.
 - **No pruning of Qdrant collections.** One collection per analysed ticker per day accumulates.
 - **The BM25 cache is per process and in memory.**

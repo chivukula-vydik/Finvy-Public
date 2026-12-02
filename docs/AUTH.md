@@ -26,7 +26,7 @@ Finvy supports four ways to sign in, and all of them end the same way: the backe
 2. Stores `sha256(token)` in `sessions.token_hash`, plus a device label parsed from the User-Agent (for example "Chrome, Windows"), the client IP and timestamps.
 3. Returns the plain token once. It is never stored server-side.
 
-`get_current_user` (a FastAPI dependency) checks the `Bearer` header, hashes the token, loads a non-revoked session, updates `last_active_at` and returns the `User`. A missing or unknown token gives **401**.
+`get_current_user` (a FastAPI dependency) checks the `Bearer` header, hashes the token, loads a non-revoked session, updates `last_active_at` and returns the `User`. A missing or unknown token gives **401**. A session idle for longer than `SESSION_IDLE_DAYS` (default 30) is revoked on its next use and also gets a 401.
 
 On page load the frontend reads `finvy_session_token` from `localStorage`, sets it as the default axios header and calls `/api/auth/me`. On a 401 it clears the token and shows the landing page.
 
@@ -47,7 +47,7 @@ OTPs and the "verified" markers live **in process memory** (`_otp_store`, `_otp_
 
 ## Phone OTP
 
-`POST /api/auth/send-phone-otp {phone}` normalises an Indian mobile number to 10 digits and sends a 6-digit code through the **Fast2SMS** bulk API (`route: q`), or prints it to the log if `FAST2SMS_KEY` is not set. `POST /api/auth/verify-phone-otp` checks it, with the same 10-minute expiry and 5-attempt limit. The profile screen then calls `POST /api/auth/profile/verify-phone` 🔒 to record the verified number.
+`POST /api/auth/send-phone-otp {phone}` normalises an Indian mobile number to 10 digits and sends a 6-digit code through the **Fast2SMS** bulk API (`route: q`), or prints it to the log if `FAST2SMS_KEY` is not set. `POST /api/auth/verify-phone-otp` checks it, with the same 10-minute expiry and 5-attempt limit. The profile screen then calls `POST /api/auth/profile/verify-phone` 🔒 to record the number, which only succeeds within 10 minutes of a successful `verify-phone-otp` for that same number, and only once.
 
 Phone OTP verifies a phone number for an existing account. It does not create a session on its own.
 
@@ -88,9 +88,8 @@ These rules are covered by `backend/tests/test_auth_guard.py` and `test_sessions
 
 Known gaps worth fixing before any real deployment (also listed in [SECURITY.md](../SECURITY.md)):
 
-- **Sessions never expire.** Only revocation or logout ends them.
 - **The OAuth token is passed in the redirect URL query.** It is cleared from the address bar straight away, but may still land in browser history or proxy logs. A short-lived one-time code exchanged by `POST` would be better.
-- **No rate limiting** on login, OTP send or OTP verify (the 5-attempt limit applies per code only).
+- **OTP limits are per email or phone, in memory.** Each code allows 5 wrong guesses; on top of that a key can request 5 codes an hour (30 s apart) and is blocked from new codes after 10 wrong guesses in an hour, so re-sending does not reset the guess budget. Password login itself is not rate limited yet; add `limit_req` in nginx ([DEPLOYMENT.md](DEPLOYMENT.md)).
 - **OTP state is in memory**, which breaks with several API workers.
 - **Tokens live in `localStorage`**, so an XSS bug could read them. HttpOnly cookies would be stronger.
-- The public RAG ingest and chat endpoints spend your Gemini quota. Put them behind auth or a rate limit if the app is exposed publicly.
+- The RAG and RLHF endpoints now require a session, but any signed-in user can still spend Gemini quota. Add per-user limits before exposing the app publicly.

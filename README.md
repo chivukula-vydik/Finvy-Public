@@ -77,7 +77,7 @@ Finvy is a web app for practising trading on Indian equities (NSE and BSE ticker
 | **Market overview** | Live NIFTY 50, SENSEX and BANK NIFTY with intraday sparklines, top 5 gainers and losers in the Nifty 50, and an IST-aware market open or closed indicator. |
 | **Risk metrics** | Beta against the Nifty 50, RSI-14, an annualised Sharpe proxy, and a composite "AI confidence" score. |
 | **Volume pressure** | A buy and sell pressure bar from recent candle direction, plus a `/api/pressure` endpoint that blends candle volume, distance from VWAP and position in the day's range. |
-| **Feedback loop (RLHF)** | Rate a prediction as too high, correct or too low. The feedback is weighted and buffered for fine-tuning the model's fusion head. |
+| **Feedback loop (RLHF)** | Rate the EOD prediction as too high, fair or too low. The server weights the feedback, and every 16 samples the fusion head is nudged a quarter of the predicted IQR in the indicated direction ("fair" anchors it). |
 | **Authentication** | Email and password, email OTP, phone OTP (India, via Fast2SMS), Google OAuth, and multi-device sessions you can revoke. |
 | **PWA** | Installable on desktop and mobile through `vite-plugin-pwa`, with network-first caching for API calls. |
 
@@ -260,8 +260,7 @@ Routes marked 🔒 need an `Authorization: Bearer <session token>` header. Route
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/login` | Email and password login, returns a session token |
-| POST | `/api/register` | Create an email and password account |
+| POST | `/api/login` | Email and password login, returns a session token. New accounts are created through OTP + `set-password` |
 | POST | `/api/auth/send-otp` | Email a 6-digit code |
 | POST | `/api/auth/verify-otp` | Verify the code; returns a token for existing users |
 | POST | `/api/auth/set-password` | Set a password (needs a just-verified OTP or a matching session) |
@@ -317,12 +316,12 @@ Routes marked 🔒 need an `Authorization: Bearer <session token>` header. Route
 | GET | `/api/market-status` | NIFTY 50, SENSEX and BANK NIFTY with sparklines |
 | GET | `/api/market-overview` | Top 5 gainers and losers in the Nifty 50 (cached 120 s) |
 | GET | `/api/pressure/{ticker}` | Buy and sell pressure from candle volume, VWAP and range position |
-| POST | `/api/rag/ingest/{ticker}` | Scrape, chunk, embed and index news for a ticker |
-| GET | `/api/rag/status/{ticker}` | Whether today's collection has chunks |
-| POST | `/api/rag/chat/{ticker}` | News-grounded answer with sources |
+| POST | `/api/rag/ingest/{ticker}` 🔒 | Scrape, chunk, embed and index news for a ticker |
+| GET | `/api/rag/status/{ticker}` 🔒 | Whether today's collection has chunks |
+| POST | `/api/rag/chat/{ticker}` 🔒 | News-grounded answer with sources |
 | POST | `/api/agent/chat/{ticker}` 🔒 | Intent-classified chat that can trade (`email` in the body must match the token) |
-| POST | `/api/rlhf` | Prediction feedback (`TOO_HIGH`, `CORRECT` or `TOO_LOW`) |
-| GET | `/api/model/status` | Whether the model and agent loaded |
+| POST | `/api/rlhf` 🔒 | Prediction feedback (`TOO_HIGH`, `FAIR` or `TOO_LOW`); the weight is computed server-side |
+| GET | `/api/model/status` | Checkpoint location and whether the agent loaded |
 
 </details>
 
@@ -333,7 +332,8 @@ Routes marked 🔒 need an `Authorization: Bearer <session token>` header. Route
 |---|---|---|
 | POST | `/api/analyze` | FinBERT headline scoring, summary, fundamentals, CPI and LSTM ranges for one ticker |
 | GET | `/api/market-status` | Index snapshot used by the backend |
-| POST | `/api/rlhf-internal` | Records weighted feedback; starts fine-tuning at 16 samples |
+| POST | `/api/insider-predict` | Runs the trained model on live features with user-supplied news injected |
+| POST | `/api/rlhf-internal` | Records weighted, directional feedback; starts fine-tuning at 16 samples |
 
 </details>
 
@@ -397,8 +397,8 @@ finvy-public/
 
 Finvy is a learning project. Read these before relying on any output:
 
-- **Live LSTM inference does not currently run end to end.** The checkpoint was trained on 31 tabular features, but `Inference.py` builds 23, so normalisation fails and the AI engine logs `[LSTM] predict failed`. The app then shows sentiment-based fallback ranges. Details and the fix path are in [docs/ML_PIPELINE.md](docs/ML_PIPELINE.md#known-issues).
-- **RLHF fine-tuning is collected but not applied** because of a bug in `RLHFFineTuner.finetune` (documented in the same section).
+- **Direction is close to a coin flip.** On the held-out test fold, direction accuracy is 52.8% for EOD and 51.8% for 1 week. Treat the base case as weak; the useful output is the range. The 80% bands cover 84.6% (EOD) and 88.7% (1 week) of outcomes, so they run slightly wide. See [docs/ML_PIPELINE.md](docs/ML_PIPELINE.md).
+- **Breadth and sector-rank inputs fall back to neutral values** (0.5 and 0) if the Nifty 50 download for them fails; the AI engine logs a warning when this happens.
 - **The order bot runs inside the API process**, checks every 120 seconds on weekdays, and ignores exchange hours and holidays.
 - **SQLite and a single API process** mean this is not built for many concurrent users.
 - **Market data comes from unofficial sources** (Yahoo Finance, NSE public pages) and can be delayed, rate-limited or unavailable.

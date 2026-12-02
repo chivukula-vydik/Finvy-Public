@@ -32,11 +32,10 @@ These are known and tracked. Reports that only restate them are welcome as pull 
 
 | Area | Limitation |
 |---|---|
-| Sessions | Tokens never expire (revocation and logout only), and are stored in `localStorage` |
+| Sessions | Tokens expire after 30 idle days (`SESSION_IDLE_DAYS`) and are stored in `localStorage` |
 | OAuth | The session token is passed to the frontend in the redirect URL query string |
-| Rate limiting | None on login, OTP and RAG routes (OTP codes do lock after 5 wrong attempts) |
+| Rate limiting | OTP send and verify are limited per email or phone; password login and RAG routes are not |
 | OTP state | Kept in process memory |
-| Public AI routes | `/api/rag/*` and `/api/rlhf` do not require a login and can spend Gemini quota |
 | Model files | `torch.load(..., weights_only=False)` is used on the bundled checkpoints. Only load checkpoints you trust |
 | Transport | The Compose stack serves plain HTTP. Put TLS in front for any non-local use ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#production-notes)) |
 
