@@ -1,57 +1,8 @@
 import axios from 'axios';
-import { Loader, ShieldAlert, Zap } from 'lucide-react';
+import { Loader, Zap } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { C, css } from '../theme';
 import type { Stock, TickerFactorsState } from '../types';
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   12a. AGENT T&C MODAL
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-function AgentTermsModal({ onAccept, onDecline }: { onAccept: () => void; onDecline: () => void }) {
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.80)', backdropFilter: 'blur(8px)' }} onClick={onDecline} />
-      <div style={{ ...(css.modal as any), position: 'relative', width: '100%', maxWidth: 520, padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '24px 28px', borderBottom: '1px solid var(--border-soft)', background: 'var(--bg-modal-hdr)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(251,146,60,0.12)', border: '1px solid rgba(251,146,60,0.30)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <ShieldAlert size={20} style={{ color: C.amber }} />
-            </div>
-            <div>
-              <h2 style={{ fontSize: 18, fontWeight: 900, ...(css.txt as any), margin: 0 }}>Agentic Trading</h2>
-              <p style={{ fontSize: 11, ...(css.muted as any), margin: '2px 0 0' }}>Terms & Conditions</p>
-            </div>
-          </div>
-        </div>
-        <div style={{ padding: '20px 28px', maxHeight: 340, overflowY: 'auto' }}>
-          <div style={{ fontSize: 12, lineHeight: 1.7, ...(css.sec as any) }}>
-            <p style={{ fontWeight: 700, color: C.amber, marginTop: 0 }}>Please read carefully before enabling:</p>
-            <p><strong>1. Automated Execution:</strong> When you set stop-loss, target-sell, or limit-buy orders, the Finvy AI agent will <strong>automatically execute trades</strong> in your portfolio when conditions are met. No manual confirmation will be asked.</p>
-            <p><strong>2. No Guaranteed Prices:</strong> Market prices fluctuate. The actual execution price may differ from the trigger price due to market volatility and polling intervals (~2 minutes).</p>
-            <p><strong>3. Risk Acknowledgement:</strong> You understand that automated trading carries inherent risks including but not limited to partial fills, slippage, and adverse market movements.</p>
-            <p><strong>4. No Liability:</strong> FINVY and its AI agent are tools for your convenience. <strong>We are not responsible for any financial losses</strong> resulting from automated trade execution. All trading decisions are ultimately yours.</p>
-            <p><strong>5. Paper Trading:</strong> This is a portfolio tracking system. No real broker orders are placed. Trades modify your tracked portfolio data only.</p>
-            <p style={{ fontWeight: 700, color: C.red, marginBottom: 0 }}>By accepting, you acknowledge these terms and enable agentic trading features.</p>
-          </div>
-        </div>
-        <div style={{ padding: '16px 28px', borderTop: '1px solid var(--border-soft)', display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button onClick={onDecline} style={{
-            padding: '10px 20px', borderRadius: 10, fontSize: 13, fontWeight: 600,
-            background: 'var(--bg-tag)', border: '1px solid var(--border)', cursor: 'pointer',
-            color: 'var(--text-muted)',
-          }}>Decline</button>
-          <button onClick={onAccept} style={{
-            padding: '10px 24px', borderRadius: 10, fontSize: 13, fontWeight: 700,
-            background: 'rgba(251,146,60,0.15)', border: '1px solid rgba(251,146,60,0.40)',
-            cursor: 'pointer', color: C.amber,
-          }}>I Accept & Enable</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 
 /* ═══════════════════════════════════════════════════════════════════════════
    12c. SETUP WIZARD

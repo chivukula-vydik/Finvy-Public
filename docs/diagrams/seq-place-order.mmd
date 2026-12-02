@@ -1,13 +1,11 @@
 sequenceDiagram
     autonumber
-    actor U as User
-    participant SPA as React SPA
+    participant SPA as API client<br/>(the app itself places orders via agent chat)
     participant NG as nginx
     participant API as FastAPI
     participant DB as SQLite
     participant YF as Yahoo Finance
 
-    U->>SPA: Set stop-loss at 2,200 for 10 shares
     SPA->>NG: POST /api/orders/{email}/create<br/>Authorization: Bearer token
     NG->>API: proxy
     API->>DB: require_owner: hash token, look up session, compare email
@@ -22,4 +20,3 @@ sequenceDiagram
         API->>DB: INSERT sibling order, link paired_id both ways
     end
     API-->>SPA: {status: created, order_id, current_price}
-    SPA->>SPA: Refresh ActiveOrdersBar

@@ -7,7 +7,7 @@ flowchart LR
             NG[nginx<br/>static React build]
         end
         subgraph be["backend : 8000 (internal)"]
-            API[FastAPI<br/>main.py]
+            API[FastAPI<br/>main.py + api/routes]
             BOT[[Order bot thread<br/>every 120 s]]
             DB[(SQLite<br/>finvy.db volume)]
         end
@@ -28,7 +28,7 @@ flowchart LR
     NG -- "/api/*" --> API
     API --- DB
     BOT --- DB
-    API -- "/api/analyze, /api/market-status,<br/>/api/rlhf-internal" --> FL
+    API -- "/api/analyze, /api/market-status,<br/>/api/insider-predict, /api/rlhf-internal" --> FL
     FL --- FB
     FL --- LSTM
     API -- "RAG upsert / search" --> Q

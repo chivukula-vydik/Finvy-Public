@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { Activity, Bell, ChevronDown, ChevronUp, Layers, ShieldAlert, ShoppingCart, Target, XCircle } from 'lucide-react';
+import { Activity, ChevronDown, ChevronUp, Layers, ShieldAlert, ShoppingCart, Target } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { C, css } from '../theme';
 import type { ConditionalOrder } from '../types';
@@ -21,51 +21,6 @@ export function OrderBadge({ type }: { type: string }) {
     </span>
   );
 }
-
-function ActiveOrdersBar({ orders, onCancel }: { orders: ConditionalOrder[]; onCancel: (id: number) => void }) {
-  const [confirmId, setConfirmId] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (confirmId == null) return;
-    const t = setTimeout(() => setConfirmId(null), 5000);
-    return () => clearTimeout(t);
-  }, [confirmId]);
-
-  if (!orders.length) return null;
-  return (
-    <div style={{ padding: '6px 12px', borderBottom: '1px solid var(--border-soft)', background: 'var(--bg-inner)', maxHeight: 120, overflowY: 'auto' }}>
-      <p style={{ fontSize: 8, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', ...css.muted as any, margin: '0 0 4px' }}>
-        <Bell size={8} /> Active Orders ({orders.length})
-      </p>
-      {orders.map(o => (
-        <div key={o.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '3px 0', fontSize: 10 }}>
-          <OrderBadge type={o.order_type} />
-          <span style={css.txt as any}>{o.qty}x @ ₹{o.trigger_price}</span>
-          {confirmId === o.id ? (
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ fontSize: 9, color: C.red, fontWeight: 700 }}>Cancel?</span>
-              <button onClick={() => { onCancel(o.id); setConfirmId(null); }} style={{
-                background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.30)',
-                borderRadius: 4, padding: '1px 6px', fontSize: 9, fontWeight: 700,
-                color: C.red, cursor: 'pointer',
-              }}>Yes</button>
-              <button onClick={() => setConfirmId(null)} style={{
-                background: 'var(--bg-tag)', border: '1px solid var(--border-soft)',
-                borderRadius: 4, padding: '1px 6px', fontSize: 9, fontWeight: 700,
-                color: 'var(--text-muted)', cursor: 'pointer',
-              }}>No</button>
-            </div>
-          ) : (
-            <button onClick={() => setConfirmId(o.id)} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', padding: 2 }} title="Cancel order">
-              <XCircle size={11} style={{ color: 'var(--text-muted)' }} />
-            </button>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 
 /* ═══════════════════════════════════════════════════════════════════════════
    12b. TRADE HISTORY SIDE PANEL

@@ -146,7 +146,7 @@ Orders created here are executed later by the order bot ([ARCHITECTURE.md](ARCHI
 ### Safety
 
 - `/api/agent/chat/{ticker}` requires a session token, and the `email` in the body must belong to that session (403 otherwise).
-- The frontend only enables agentic features after the user accepts the agent terms (`AgentTermsModal`, stored as `finvy_agent_terms`).
+- The frontend only enables agentic features after the user accepts the agent terms (in OnboardingFlow or the profile settings, stored as `finvy_agent_terms`).
 - All money is virtual. There is no broker integration.
 
 ## API

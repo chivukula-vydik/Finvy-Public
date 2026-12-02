@@ -8,13 +8,13 @@ flowchart TB
     end
 
     subgraph api["backend container (port 8000, internal)"]
-        FAPI["FastAPI app (main.py)"]
+        FAPI["FastAPI app<br/>(main.py + api/routes/*.py)"]
         AUTH["Auth and sessions"]
         PORT["Portfolio, orders,<br/>wallet, watchlist"]
         RAGR["RAG and agent routes"]
         BOT["Order bot<br/>(daemon thread, 120 s)"]
         SQL[("SQLite<br/>/app/data/finvy.db")]
-        INS["Insider-news model<br/>(FinvyModel in-process)"]
+        INS["Insider-news scoring<br/>(Gemini, FinBERT fallback)"]
     end
 
     subgraph eng["ai-engine container (port 5000, internal)"]
@@ -51,4 +51,5 @@ flowchart TB
     FLASK --> YF & NAPI & WEB
     RAGR --> NAPI & WEB
     INS --> GEM
+    INS -- "/api/insider-predict" --> FLASK
     AUTH --> GOOG & MAIL

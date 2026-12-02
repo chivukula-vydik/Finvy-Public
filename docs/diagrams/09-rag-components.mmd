@@ -10,7 +10,7 @@ flowchart LR
         CE --> RT["retriever.py<br/>retrieve()"]
         RT --> QD[(Qdrant)]
         RT --> BMC[(BM25 cache)]
-        CE --> LLM["Gemini 2.0 Flash"]
+        CE --> LLM["Gemini 2.5 Flash"]
     end
     EMB["embedder.py<br/>gemini-embedding-001"] --- UP
     EMB --- RT

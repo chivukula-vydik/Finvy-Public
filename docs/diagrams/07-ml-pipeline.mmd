@@ -21,9 +21,9 @@ flowchart LR
 
     subgraph feedback["Feedback (RLHF)"]
         direction TB
-        F1["user: TOO_HIGH / CORRECT / TOO_LOW"] --> F2["weighted reward<br/>(main.py /api/rlhf)"]
+        F1["user: TOO_HIGH / FAIR / TOO_LOW"] --> F2["direction + weight<br/>(api/routes/ai.py /api/rlhf)"]
         F2 --> F3["RLHFFineTuner buffer<br/>data/rlhf_buffer.jsonl + .pt"]
-        F3 -- "16 samples" --> F4["fine-tune fusion head only"]
+        F3 -- "16 samples" --> F4["fine-tune fusion head only<br/>nudge 1d q50 by 0.25 IQR"]
     end
 
     T3 -. "finvy_final.pt" .-> I1

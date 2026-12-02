@@ -9,6 +9,6 @@ flowchart LR
     E --> S
     G --> S
     S["_create_session()<br/>32-byte random token<br/>SHA-256 stored in sessions"] --> T["token -> frontend<br/>localStorage: finvy_session_token<br/>axios default Authorization header"]
-    T --> R["get_current_user()<br/>hash, lookup, not revoked,<br/>update last_active_at"]
+    T --> R["get_current_user()<br/>hash, lookup, not revoked,<br/>idle over 30 days -> revoke,<br/>update last_active_at"]
     R --> O["require_owner()<br/>token user == {email}"]
     PH -. "marks profile.phone_verified" .-> R

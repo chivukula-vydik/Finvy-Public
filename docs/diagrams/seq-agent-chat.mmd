@@ -21,11 +21,13 @@ sequenceDiagram
         RAG-->>AG: answer + sources
     else action is list_orders
         AG->>DB: active orders for this ticker
-    else action is buy or sell
+    else trade or order action
         AG->>YF: live price
-        AG->>DB: wallet / holding check, update stocks and wallet,<br/>log market_buy or market_sell (created_via = chat)
-    else action is stop_loss, target_sell or limit_buy
-        AG->>DB: INSERT conditional_orders (status = active, created_via = chat)
+        alt buy or sell
+            AG->>DB: wallet / holding check, update stocks and wallet,<br/>log market_buy or market_sell (created_via = chat)
+        else stop_loss, target_sell or limit_buy
+            AG->>DB: INSERT conditional_orders (status = active, created_via = chat)<br/>price defaults to live, qty to holding or 1
+        end
     end
     AG-->>API: {answer, sources, tools_used, order_created}
     API-->>SPA: JSON

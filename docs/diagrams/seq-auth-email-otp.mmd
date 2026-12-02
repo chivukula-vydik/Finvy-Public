@@ -8,6 +8,7 @@ sequenceDiagram
 
     U->>FE: enter email
     FE->>API: POST /api/auth/send-otp {email}
+    API->>API: rate limit (30 s cooldown, 5 sends / hour, else 429)
     API->>API: otp = secrets 6 digits, expires in 10 min, attempts = 0
     API->>SMTP: send HTML email (or print to the log if SMTP is not configured)
     API-->>FE: {status: sent, is_new_user}

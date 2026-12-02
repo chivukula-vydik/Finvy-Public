@@ -6,10 +6,10 @@ sequenceDiagram
     participant QD as Qdrant
     participant BM as BM25 cache (in memory)
     participant EMB as Gemini embeddings
-    participant LLM as Gemini 2.0 Flash
+    participant LLM as Gemini 2.5 Flash
 
     SPA->>API: GET /api/rag/status/TCS.NS
-    API->>QD: points in tcs_ns_YYYY_MM_DD
+    API->>QD: reachable? points in tcs_ns_YYYY_MM_DD
     API-->>SPA: {ready, chunks}
     SPA->>API: POST /api/rag/chat/TCS.NS {query, history}
     API->>RET: retrieve(ticker, query, top_k = 8)

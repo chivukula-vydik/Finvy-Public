@@ -11,7 +11,7 @@ sequenceDiagram
     API-->>U: 302 to accounts.google.com (scope: openid email profile)
     U->>G: choose account, consent
     G-->>API: GET /api/auth/google/callback?code&state
-    API->>API: verify HMAC and age <= 10 min
+    API->>API: verify HMAC and age <= 10 min<br/>(else 302 to FRONTEND_URL?oauth_error=invalid_state)
     API->>G: exchange code for tokens (client secret)
     API->>G: GET userinfo (sub, email, name, picture)
     alt google_id known
