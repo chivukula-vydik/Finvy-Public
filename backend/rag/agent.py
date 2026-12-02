@@ -40,7 +40,8 @@ JSON:"""
 
 
 def agent_chat(ticker: str, email: str, query: str, history: list[dict] = None) -> dict:
-    from main import User, Stock, ConditionalOrder, TradingConfig, TickerFactors, get_live_price
+    from main import (User, Stock, ConditionalOrder, TradingConfig, TickerFactors, get_live_price,
+                      _buy_into_holding, _sell_from_holding)
     from datetime import datetime, timezone
 
     history = history or []
@@ -110,15 +111,7 @@ def agent_chat(ticker: str, email: str, query: str, history: list[dict] = None) 
                 return {"answer": f"Insufficient funds. Need ₹{cost:,.2f} but wallet has ₹{tc.virtual_cash:,.2f}.",
                         "sources": [], "tools_used": tools_used, "order_created": False}
 
-            existing = db.query(Stock).filter(Stock.owner_id == user.id, Stock.ticker == ticker).first()
-            if existing:
-                total_qty = existing.qty + qty
-                new_avg = (existing.buy_price * existing.qty + price * qty) / total_qty
-                existing.qty = total_qty
-                existing.buy_price = round(new_avg, 4)
-            else:
-                db.add(Stock(ticker=ticker, qty=qty, buy_price=round(price, 4),
-                             buy_date=datetime.now(timezone.utc).date(), owner_id=user.id))
+            _buy_into_holding(db, user.id, ticker, qty, price, wallet_funded=tc is not None)
 
             if tc:
                 tc.virtual_cash = round(tc.virtual_cash - cost, 4)
@@ -144,14 +137,11 @@ def agent_chat(ticker: str, email: str, query: str, history: list[dict] = None) 
                         "sources": [], "tools_used": tools_used, "order_created": False}
 
             pnl = round((price - holding.buy_price) * qty, 2)
-            if qty == holding.qty:
-                db.delete(holding)
-            else:
-                holding.qty -= qty
+            funded = _sell_from_holding(db, holding, qty)
 
             tc = db.query(TradingConfig).filter(TradingConfig.user_id == user.id).first()
             if tc:
-                tc.virtual_cash = round(tc.virtual_cash + price * qty, 4)
+                tc.virtual_cash = round(tc.virtual_cash + price * funded, 4)
 
             db.add(ConditionalOrder(
                 user_id=user.id, ticker=ticker, order_type="market_sell",

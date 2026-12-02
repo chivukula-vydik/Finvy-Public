@@ -115,8 +115,8 @@ The intent JSON did not map to a known action. Be explicit: "buy 5 shares", "set
 **Auto-trading factors are set but nothing trades.**
 `trading_configs.is_configured` must be true (finish the setup wizard), and the log shows the reason for each skip, for example `[OrderBot] Skipping buy TCS.NS ...: ai_confidence 12.3 < 40` or `insufficient wallet`. A zero quantity (`qty=0`) means no capital mode or fixed quantity was set.
 
-**The wallet balance did not change after a manual buy.**
-Manual portfolio edits (`add`, `buy-more`, `sell`) record holdings but do not debit the virtual wallet. Only agent trades, the order bot and conditional orders move `virtual_cash`.
+**The wallet balance did not change after a manual buy, or a sale credited less than expected.**
+Manual `add` and `buy-more` record holdings (including backdated real ones) without debiting the wallet. Each holding tracks `wallet_qty`, the shares the wallet actually paid for (agent, order bot and limit-buy fills). Any sale, manual or automatic, credits the wallet only for those shares, so selling hand-entered shares never creates virtual cash. Holdings that existed before this column was added are treated as wallet-funded.
 
 ## Frontend and development
 

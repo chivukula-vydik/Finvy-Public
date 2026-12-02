@@ -65,7 +65,7 @@ A user creates a stop-loss from a stock card. Conditional orders are stored, not
 
 [![Sequence place order diagram](images/architecture/seq-place-order.png)](images/architecture/seq-place-order.svg)
 
-Immediate trades work the same way, through `/api/portfolio/{email}/buy-more` and `/sell`. They update `stocks` straight away and log a `market_buy` or `market_sell` row.
+Immediate trades work the same way, through `/api/portfolio/{email}/buy-more` and `/sell`. They update `stocks` straight away and log a `market_buy` or `market_sell` row. Every path that changes a holding goes through `_buy_into_holding` / `_sell_from_holding`, which track `wallet_qty` (shares the wallet paid for) so that sales only credit the wallet for those shares.
 
 ### (b) A conditional order triggering
 

@@ -158,6 +158,9 @@ class Stock(Base):
     id               = Column(Integer,  primary_key=True, index=True)
     ticker           = Column(String)
     qty              = Column(Integer)
+    # Shares the virtual wallet paid for. Sells credit the wallet only for
+    # these, so holdings added by hand can't mint virtual cash.
+    wallet_qty       = Column(Integer,  default=0)
     buy_price        = Column(Float)
     buy_date         = Column(Date,     nullable=True)
     owner_id         = Column(Integer,  ForeignKey("users.id"))
@@ -298,6 +301,10 @@ with engine.connect() as _conn:
     for col, typ in _new_cols:
         if col not in _existing:
             _conn.execute(text(f"ALTER TABLE stocks ADD COLUMN {col} {typ}"))
+    if "wallet_qty" not in _existing:
+        # Pre-existing holdings keep the old behaviour (fully wallet-backed).
+        _conn.execute(text("ALTER TABLE stocks ADD COLUMN wallet_qty INTEGER DEFAULT 0"))
+        _conn.execute(text("UPDATE stocks SET wallet_qty = qty"))
     _conn.commit()
 
 with engine.connect() as _conn:
@@ -400,6 +407,37 @@ def _calculate_qty(factors: "TickerFactors", price: float, wallet: float) -> int
     return 0
 
 
+def _buy_into_holding(db: "Session", user_id: int, ticker: str, qty: int, price: float,
+                      wallet_funded: bool, buy_date=None) -> "Stock":
+    """Add qty to the user's holding (creating it if needed) at a blended average."""
+    holding = db.query(Stock).filter(Stock.owner_id == user_id, Stock.ticker == ticker).first()
+    if holding:
+        total = holding.qty + qty
+        holding.buy_price = round((holding.buy_price * holding.qty + price * qty) / total, 4)
+        holding.qty = total
+        if buy_date:
+            holding.buy_date = buy_date
+    else:
+        holding = Stock(ticker=ticker, qty=qty, wallet_qty=0, buy_price=round(price, 4),
+                        buy_date=buy_date or datetime.now(timezone.utc).date(), owner_id=user_id)
+        db.add(holding)
+    if wallet_funded:
+        holding.wallet_qty = (holding.wallet_qty or 0) + qty
+    return holding
+
+
+def _sell_from_holding(db: "Session", holding: "Stock", qty: int) -> int:
+    """Remove qty from a holding. Returns how many of the sold shares the
+    wallet had paid for; only those may be credited back to the wallet."""
+    funded = min(qty, holding.wallet_qty or 0)
+    holding.wallet_qty = (holding.wallet_qty or 0) - funded
+    if qty >= holding.qty:
+        db.delete(holding)
+    else:
+        holding.qty -= qty
+    return funded
+
+
 def _execute_buy_atomic(db: "Session", config: "TradingConfig", ticker: str, qty: int, price: float):
     """Atomically deduct wallet and add/update stock holding. Raises InsufficientFunds if wallet is short."""
     db.execute(text("BEGIN IMMEDIATE"))
@@ -412,22 +450,7 @@ def _execute_buy_atomic(db: "Session", config: "TradingConfig", ticker: str, qty
         db.rollback()
         raise InsufficientFunds(f"Wallet {fresh_config.virtual_cash:.2f} < cost {cost:.2f}")
     fresh_config.virtual_cash = round(fresh_config.virtual_cash - cost, 4)
-    existing = db.query(Stock).filter(
-        Stock.owner_id == config.user_id,
-        Stock.ticker == ticker,
-    ).first()
-    if existing:
-        total_qty = existing.qty + qty
-        new_avg = (existing.buy_price * existing.qty + price * qty) / total_qty
-        existing.qty = total_qty
-        existing.buy_price = round(new_avg, 4)
-    else:
-        db.add(Stock(
-            ticker=ticker, qty=qty,
-            buy_price=round(price, 4),
-            buy_date=datetime.now(timezone.utc).date(),
-            owner_id=config.user_id,
-        ))
+    _buy_into_holding(db, config.user_id, ticker, qty, price, wallet_funded=True)
     db.add(ConditionalOrder(
         user_id=config.user_id, ticker=ticker, order_type="market_buy",
         trigger_price=price, qty=qty, status="triggered",
@@ -448,15 +471,11 @@ def _execute_sell_atomic(db: "Session", config: "TradingConfig", ticker: str, qt
         db.rollback()
         raise ValueError(f"Insufficient holdings for {ticker}: need {qty}, have {holding.qty if holding else 0}")
     pnl = round((price - holding.buy_price) * qty, 2)
-    proceeds = round(price * qty, 4)
-    if holding.qty == qty:
-        db.delete(holding)
-    else:
-        holding.qty -= qty
+    funded = _sell_from_holding(db, holding, qty)
     fresh_config = db.query(TradingConfig).filter(
         TradingConfig.id == config.id
     ).with_for_update().first()
-    fresh_config.virtual_cash = round(fresh_config.virtual_cash + proceeds, 4)
+    fresh_config.virtual_cash = round(fresh_config.virtual_cash + price * funded, 4)
     db.add(ConditionalOrder(
         user_id=config.user_id, ticker=ticker, order_type="market_sell",
         trigger_price=price, qty=qty, status="triggered",
@@ -589,14 +608,11 @@ def _check_and_execute_orders():
                         pnl_per   = round(price - holding.buy_price, 4)
                         total_pnl = round(pnl_per * order.qty, 2)
 
-                        if order.qty == holding.qty:
-                            db.delete(holding)
-                        else:
-                            holding.qty -= order.qty
+                        funded = _sell_from_holding(db, holding, order.qty)
 
-                        # Credit wallet if TradingConfig exists
+                        # Credit the wallet for the shares it paid for
                         if tc:
-                            tc.virtual_cash = round(tc.virtual_cash + price * order.qty, 4)
+                            tc.virtual_cash = round(tc.virtual_cash + price * funded, 4)
 
                         order.status = "triggered"
                         order.triggered_at = datetime.now(timezone.utc)
@@ -618,28 +634,16 @@ def _check_and_execute_orders():
                                 db.commit()
 
                     elif order.order_type == "limit_buy":
-                        existing = db.query(Stock).filter(
-                            Stock.owner_id == user.id,
-                            Stock.ticker == order.ticker,
-                        ).first()
                         cost = round(price * order.qty, 4)
-                        if existing:
-                            total_qty = existing.qty + order.qty
-                            new_avg = (existing.buy_price * existing.qty + price * order.qty) / total_qty
-                            existing.qty = total_qty
-                            existing.buy_price = round(new_avg, 4)
-                        else:
-                            ns = Stock(
-                                ticker=order.ticker, qty=order.qty,
-                                buy_price=round(price, 4),
-                                buy_date=datetime.now(timezone.utc).date(),
-                                owner_id=user.id,
-                            )
-                            db.add(ns)
-
-                        # Deduct wallet if TradingConfig exists
+                        if tc and tc.virtual_cash < cost:
+                            order.status = "cancelled"
+                            order.notes = (order.notes or "") + " | Auto-cancelled: insufficient wallet"
+                            db.commit()
+                            continue
+                        _buy_into_holding(db, user.id, order.ticker, order.qty, price,
+                                          wallet_funded=tc is not None)
                         if tc:
-                            tc.virtual_cash = round(max(0.0, tc.virtual_cash - cost), 4)
+                            tc.virtual_cash = round(tc.virtual_cash - cost, 4)
 
                         order.status = "triggered"
                         order.triggered_at = datetime.now(timezone.utc)
@@ -2260,16 +2264,22 @@ def sell_stock(email: str, body: StockSell, db: Session = Depends(get_db)):
         trigger_price_actual=body.sell_price, pnl=total_pnl,
         notes=f"Manual sell @ ₹{body.sell_price}",
     ))
-    if body.qty == existing.qty:
-        db.delete(existing)
-        db.commit()
-        return {"status": "fully_sold", "ticker": body.ticker.upper(),
-                "qty_sold": body.qty, "pnl_per_share": pnl_per_share, "total_pnl": total_pnl}
-    existing.qty -= body.qty
+    fully = body.qty == existing.qty
+    remaining = existing.qty - body.qty
+    funded = _sell_from_holding(db, existing, body.qty)
+    credited = 0.0
+    if funded:
+        tc = db.query(TradingConfig).filter(TradingConfig.user_id == user.id).first()
+        if tc:
+            credited = round(body.sell_price * funded, 4)
+            tc.virtual_cash = round(tc.virtual_cash + credited, 4)
     db.commit()
-    return {"status": "partially_sold", "ticker": body.ticker.upper(),
-            "qty_sold": body.qty, "remaining_qty": existing.qty,
-            "pnl_per_share": pnl_per_share, "total_pnl": total_pnl}
+    out = {"status": "fully_sold" if fully else "partially_sold", "ticker": body.ticker.upper(),
+           "qty_sold": body.qty, "pnl_per_share": pnl_per_share, "total_pnl": total_pnl,
+           "wallet_credited": credited}
+    if not fully:
+        out["remaining_qty"] = remaining
+    return out
 
 
 @app.delete("/api/portfolio/{email}/remove/{stock_id}", dependencies=[Depends(require_owner)])
