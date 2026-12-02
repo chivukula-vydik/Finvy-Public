@@ -46,7 +46,7 @@ jobs:
       - name: Run API tests
         env:
           DATABASE_URL: sqlite:///./ci.db
-        run: python -m pytest tests/test_auth_guard.py tests/test_sessions.py tests/test_settings.py tests/test_trading.py tests/test_security_fixes.py -q
+        run: python -m pytest tests -q --ignore=tests/test_rag.py --ignore=tests/test_eval_finvy.py  # those two need Gemini
 
   model:
     name: Model (checkpoint + inference tests)
