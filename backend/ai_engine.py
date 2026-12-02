@@ -53,7 +53,7 @@ def _rand_ua():
 # ── Lazy-load inference bridge ────────────────────────────────────────────────
 import sys as _sys
 import os as _os
-_MODEL_DIR = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "FINVY MODEL 2.0 - Copy")
+_MODEL_DIR = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "ml")
 if _MODEL_DIR not in _sys.path:
     _sys.path.insert(0, _MODEL_DIR)
 

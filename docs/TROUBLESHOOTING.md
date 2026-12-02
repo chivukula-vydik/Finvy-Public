@@ -17,8 +17,8 @@ Compose reads `.env` from the repository root. Run `cp .env.example .env`.
 **The AI engine takes minutes to start, or logs `AI Model Failed`.**
 On first boot it downloads `ProsusAI/finbert` from Hugging Face. Check that the container can reach `huggingface.co`. If the download fails, `StockBrain.ai_ready` is false and `/api/analyze` returns an empty list. Restart once the network is available.
 
-**The backend logs `[Model] FinvyModel not available`.**
-PyTorch or the model package failed to import. Insider predictions then use the math fallback. Check `pip install -r backend/requirements.txt` finished, and that `backend/FINVY MODEL 2.0 - Copy/model.py` is present.
+**Insider predictions return `model_available: false`.**
+The backend could not get a prediction from the AI engine's `/api/insider-predict` and used the closed-form fallback. Check the ai-engine logs for `[Insider] predict failed` or `[LSTM] Failed to load inference bridge`, and that `backend/ml/models/finvy_final.pt` is present.
 
 **The backend logs `[RAG] Modules not available yet` or `[Agent] ... not available`.**
 A LangChain or Qdrant package is missing or incompatible, and RAG routes return **503**. Reinstall with the pinned ranges in `backend/requirements.txt` (`langchain>=0.2.11,<0.3` and friends). The retriever supports both `langchain_classic` (LangChain 1.x) and `langchain.retrievers` (0.2.x).

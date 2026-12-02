@@ -352,7 +352,7 @@ finvy-public/
 │   │   ├── retriever.py           # Hybrid dense + BM25 retrieval
 │   │   ├── chat_engine.py         # Gemini answer generation with citations
 │   │   └── agent.py               # Intent classification and trade execution
-│   ├── FINVY MODEL 2.0 - Copy/    # ML package (folder name kept for import compatibility)
+│   ├── ml/                        # ML package
 │   │   ├── model.py               # FinvyModel: LSTM + Transformer + quantile heads, RLHFFineTuner
 │   │   ├── Inference.py           # Live feature building and prediction
 │   │   ├── train.py               # Walk-forward cross-validated training

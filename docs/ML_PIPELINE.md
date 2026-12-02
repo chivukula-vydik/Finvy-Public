@@ -6,7 +6,7 @@ Finvy uses three kinds of models:
 2. **FinBERT** (`ProsusAI/finbert`), which scores news headlines.
 3. **Gemini**, which scores user-supplied "insider" news, with a keyword fallback (see [Insider-news predictions](#insider-news-predictions)).
 
-All ML code lives in `backend/FINVY MODEL 2.0 - Copy/` (the folder name is kept because both services add it to `sys.path` by that name), plus `backend/ai_engine.py` and parts of `backend/main.py`.
+All ML code lives in `backend/ml/`, plus `backend/ai_engine.py` and parts of `backend/main.py`.
 
 - [Pipeline overview](#pipeline-overview)
 - [Data collection](#data-collection)
@@ -233,7 +233,7 @@ The backend maps each vote to a direction (too high = -1, fair = 0, too low = +1
 ## Reproducing training
 
 ```bash
-cd "backend/FINVY MODEL 2.0 - Copy"
+cd backend/ml
 pip install -r ../requirementsml.txt feedparser     # scrape_news.py also needs feedparser
 python run_pipeline.py                               # scrape -> collect -> train (hours; heavy scraping)
 python run_pipeline.py --tickers TCS.NS INFY.NS --years 2 --epochs 20   # quick smoke run

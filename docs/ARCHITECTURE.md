@@ -30,7 +30,7 @@ nginx is the only component with a published port. The backend, the AI engine an
 |---|---|---|---|
 | **frontend** | `src/`, `nginx.conf`, `Dockerfile.frontend` | UI state, the session token in `localStorage`, routing (`/home`, `/profile/...`), market-hours polling | backend only, through `/api` |
 | **backend** | `backend/main.py`, `backend/rag/` | Users, sessions, profiles, settings, holdings, orders, wallet, watchlist, trading factors. Business rules, auth checks, the order bot, RAG ingestion and chat, the agent | SQLite, ai-engine, Qdrant, Gemini, Yahoo Finance, NewsAPI, Google OAuth, SMTP, Fast2SMS |
-| **ai-engine** | `backend/ai_engine.py`, `backend/FINVY MODEL 2.0 - Copy/` | Heavy models (FinBERT, FinvyModel inference), news fetching and scoring, fundamentals, CPI, the RLHF buffer | Yahoo Finance, NewsAPI, NSE and RBI pages |
+| **ai-engine** | `backend/ai_engine.py`, `backend/ml/` | Heavy models (FinBERT, FinvyModel inference), news fetching and scoring, fundamentals, CPI, the RLHF buffer | Yahoo Finance, NewsAPI, NSE and RBI pages |
 | **qdrant** | `qdrant/qdrant` image | Vector storage for RAG chunks | (none) |
 
 The AI engine is stateless from the backend's point of view. It never touches the database. It returns JSON, and the backend decides what to save.

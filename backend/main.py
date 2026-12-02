@@ -56,7 +56,7 @@ except ImportError as e:
     print(f"[Agent] LangGraph agent not available: {e}")
 
 # ── Model path (the trained model itself runs in the AI engine) ─────────────
-_MODEL_DIR = os.path.join(os.path.dirname(__file__), "FINVY MODEL 2.0 - Copy")
+_MODEL_DIR = os.path.join(os.path.dirname(__file__), "ml")
 
 
 app = FastAPI()

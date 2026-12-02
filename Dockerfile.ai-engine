@@ -10,7 +10,7 @@ COPY backend/requirementsml.txt requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/ai_engine.py .
-COPY ["backend/FINVY MODEL 2.0 - Copy/", "./FINVY MODEL 2.0 - Copy/"]
+COPY backend/ml/ ./ml/
 
 EXPOSE 5000
 CMD ["python", "ai_engine.py"]

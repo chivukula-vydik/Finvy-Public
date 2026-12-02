@@ -36,7 +36,7 @@ ruff check . --select E9,F63,F7,F82
 python -m pytest tests/test_auth_guard.py tests/test_sessions.py tests/test_settings.py tests/test_trading.py
 
 # ML package (if you touched it)
-cd "FINVY MODEL 2.0 - Copy" && python -m pytest tests
+cd ml && python -m pytest tests
 ```
 
 `tests/test_rag.py` and `tests/test_eval_finvy.py` call Gemini and Qdrant, so run them locally when you change RAG code. They are not part of CI.
